@@ -68,7 +68,7 @@ function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedC
             <span className="tabular">Difficulté {ex.rating}</span>
           </div>
           <PuzzleFeedback goal={ex.goal} hints={[ex.hint]} explain={ex.explain} p={p} />
-          <p className="mt-3 text-[13px] text-faint">{ex.source}</p>
+          {done && <p className="mt-3 text-[13px] text-faint">{ex.source}</p>}
         </Panel>
         <Button variant={done ? 'primary' : 'secondary'} size="lg" onClick={onNext}>{done ? 'Exercice suivant' : 'Passer cet exercice'}<ArrowRight size={18} /></Button>
         <label className="grid gap-1.5 text-sm font-semibold text-muted">
