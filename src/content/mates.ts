@@ -105,11 +105,9 @@ export const MATES: MatePattern[] = [
   "id": "legalm",
   "name": "Mat de Légal",
   "lvl": 3,
-  "desc": "Cavalier, fou et cavalier matent sans dame. Les Noirs viennent de clouer le cavalier f3 : ignorez le clouage !",
-  "fen": "OPEN:legal:8",
+  "desc": "Cavalier, fou et cavalier matent sans dame. Les Blancs ont ignoré le clouage du cavalier f3 et les Noirs viennent de prendre la dame en d1 : le roi noir, resté en e8, n'a plus de défenseurs.",
+  "fen": "OPEN:legal:10",
   "sol": [
-   "Nxe5",
-   "Bxd1",
    "Bxf7+",
    "Ke7",
    "Nd5#"
