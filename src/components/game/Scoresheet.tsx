@@ -56,12 +56,12 @@ export function Scoresheet({ sans, current, onSelect, grades, result, blackStart
   return (
     <div className={`flex min-h-0 flex-col overflow-hidden rounded-lg border border-rule bg-sheet ${className}`}>
       {players && (
-        <div className="border-b border-rule">
-          <div className="grid grid-cols-2 text-[13px]">
-            <div className="min-w-0 px-3 py-1.5"><span className="block text-[11px] font-semibold text-muted condensed">Blancs</span><span className="block truncate font-semibold">{players.white}</span></div>
-            <div className="min-w-0 border-l border-rule px-3 py-1.5"><span className="block text-[11px] font-semibold text-muted condensed">Noirs</span><span className="block truncate font-semibold">{players.black}</span></div>
+        <div className="border-b border-rule" title={players.meta}>
+          <div className="grid grid-cols-[2.6rem_1fr_1fr] text-[13px]">
+            <span className="px-2 py-1.5 text-right text-[11px] leading-5 font-semibold text-muted condensed">Nom</span>
+            <span className="min-w-0 truncate border-l border-rule px-2 py-1.5 font-semibold">{players.white}</span>
+            <span className="min-w-0 truncate border-l border-rule px-2 py-1.5 font-semibold">{players.black}</span>
           </div>
-          {players.meta && <p className="truncate border-t border-rule px-3 py-1 text-[12px] text-muted">{players.meta}</p>}
         </div>
       )}
       <div className="grid grid-cols-[2.6rem_1fr_1fr] border-b border-rule-strong bg-sheet-2 text-[12px] font-semibold text-muted condensed">

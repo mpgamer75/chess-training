@@ -66,14 +66,14 @@ export function ProgressClient() {
             </div>
             {bots.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-[15px]">
+                <table className="w-full text-[15px]">
                   <thead>
                     <tr className="border-y border-rule-strong bg-sheet-2 text-[12px] text-muted condensed">
                       <th scope="col" className="px-4 py-1.5 text-left font-semibold">Bot</th>
                       <th scope="col" className="px-2 py-1.5 text-left font-semibold">Résultats</th>
-                      <th scope="col" className="px-2 py-1.5 text-right font-semibold">Parties</th>
+                      <th scope="col" className="hidden px-2 py-1.5 text-right font-semibold sm:table-cell">Parties</th>
                       <th scope="col" className="px-2 py-1.5 text-right font-semibold">Score</th>
-                      <th scope="col" className="px-4 py-1.5 text-right font-semibold">Précision</th>
+                      <th scope="col" className="hidden px-4 py-1.5 text-right font-semibold sm:table-cell">Précision</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -82,14 +82,14 @@ export function ProgressClient() {
                         <th scope="row" className="px-4 py-2 text-left font-semibold">{r.name} <span className="font-normal text-muted tabular">{r.elo}</span></th>
                         <td className="px-2 py-2">
                           <span className="flex gap-0.5">
-                            {r.history.slice(-12).map((h, i) => (
-                              <span key={i} className={`grid h-7 w-7 place-items-center rounded-[3px] border text-[13px] font-bold tabular ${h === '1' ? 'border-ink bg-ink-tint text-ink' : h === '½' ? 'border-rule-strong text-muted' : 'border-rule text-faint'}`}>{h}</span>
+                            {r.history.slice(-12).map((h, i, arr) => (
+                              <span key={i} className={`${i < arr.length - 4 ? 'hidden sm:grid' : 'grid'} h-6 w-6 place-items-center sm:h-7 sm:w-7 rounded-[3px] border text-[13px] font-bold tabular ${h === '1' ? 'border-ink bg-ink-tint text-ink' : h === '½' ? 'border-rule-strong text-muted' : 'border-rule text-faint'}`}>{h}</span>
                             ))}
                           </span>
                         </td>
-                        <td className="px-2 py-2 text-right tabular">{r.games}</td>
+                        <td className="hidden px-2 py-2 text-right tabular sm:table-cell">{r.games}</td>
                         <td className="px-2 py-2 text-right font-semibold tabular">{r.score} %</td>
-                        <td className="px-4 py-2 text-right tabular">{r.acc != null ? `${r.acc.toFixed(1).replace('.', ',')} %` : '-'}</td>
+                        <td className="hidden px-4 py-2 text-right tabular sm:table-cell">{r.acc != null ? `${r.acc.toFixed(1).replace('.', ',')} %` : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -114,7 +114,7 @@ export function ProgressClient() {
                 <thead>
                   <tr className="border-y border-rule-strong bg-sheet-2 text-[12px] text-muted condensed">
                     <th scope="col" className="px-4 py-1.5 text-left font-semibold">Ouverture</th>
-                    <th scope="col" className="px-2 py-1.5 text-right font-semibold">Parties</th>
+                    <th scope="col" className="hidden px-2 py-1.5 text-right font-semibold sm:table-cell">Parties</th>
                     <th scope="col" className="px-4 py-1.5 text-right font-semibold">Score</th>
                   </tr>
                 </thead>
@@ -154,7 +154,7 @@ function EmptyGrid() {
         <Link href="/jouer" className="inline-flex h-11 items-center rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">Jouer une partie</Link>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-[15px]">
+        <table className="w-full text-[15px]">
           <thead>
             <tr className="border-y border-rule-strong bg-sheet-2 text-[12px] text-muted condensed">
               <th scope="col" className="px-4 py-1.5 text-left font-semibold">Bot</th>
@@ -166,7 +166,7 @@ function EmptyGrid() {
             {rows.map((b) => (
               <tr key={b.id} className="border-b border-rule last:border-0">
                 <th scope="row" className="px-4 py-2 text-left font-semibold">{b.name} <span className="font-normal text-muted tabular">{b.elo}</span></th>
-                <td className="px-2 py-2"><span className="flex gap-0.5">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="h-7 w-7 rounded-[3px] border border-dashed border-rule" />)}</span></td>
+                <td className="px-2 py-2"><span className="flex gap-0.5">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={`h-6 w-6 rounded-[3px] border border-dashed border-rule sm:h-7 sm:w-7 ${i > 3 ? 'hidden sm:block' : ''}`} />)}</span></td>
                 <td className="px-4 py-2 text-right text-faint">-</td>
               </tr>
             ))}

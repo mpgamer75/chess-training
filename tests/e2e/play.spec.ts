@@ -18,7 +18,7 @@ test.describe('partie contre un bot', () => {
     await dragMove(page, 'g1', 'f3');
     await expect(sheet(page).getByRole('button', { name: /^Cf3/ })).toBeVisible();
     // Le coach affiche une note pour un coup joué.
-    await expect(page.getByText(/Meilleur coup|Excellent|Bon|Théorie|Imprécision|Erreur|Gaffe|Occasion manquée/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/meilleur coup|excellent|bon|théorie|imprécision|erreur|gaffe|occasion manquée/i).first()).toBeVisible({ timeout: 20_000 });
   });
 
   test('un coup illégal est refusé', async ({ page }) => {

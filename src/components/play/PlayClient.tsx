@@ -202,6 +202,7 @@ export function PlayClient() {
       }
       below={
         <div className="grid gap-2 lg:hidden">
+          <MoveStrip sans={g.sans} ply={g.ply} onNav={nav} />
           {tools}
           <NavButtons ply={g.ply} total={g.sans.length} onNav={nav} />
         </div>
@@ -257,7 +258,7 @@ export function PlayClient() {
 
           {g.message && <p className="rounded-md bg-carbon-p/30 px-3 py-2 text-[15px]" role="status">{g.message}</p>}
 
-          <Scoresheet className="max-h-[300px] min-h-[200px] flex-1 lg:max-h-none" players={{ white: g.human === 'w' ? 'Toi' : `${bot.name} (${bot.elo})`, black: g.human === 'b' ? 'Toi' : `${bot.name} (${bot.elo})`, meta: `Partie contre un bot · ${config.time ? config.time.label : 'sans pendule'}` }} sans={g.sans} current={g.ply} onSelect={nav} grades={g.grades} result={g.result?.result} blackStarts={g.startFen.split(' ')[1] === 'b'} />
+          <Scoresheet minRows={5} className="max-h-[300px] min-h-[180px] flex-1 lg:max-h-none" players={{ white: g.human === 'w' ? 'Toi' : `${bot.name} (${bot.elo})`, black: g.human === 'b' ? 'Toi' : `${bot.name} (${bot.elo})`, meta: `Partie contre un bot · ${config.time ? config.time.label : 'sans pendule'}` }} sans={g.sans} current={g.ply} onSelect={nav} grades={g.grades} result={g.result?.result} blackStarts={g.startFen.split(' ')[1] === 'b'} />
 
           <div className="hidden items-center justify-between lg:flex">
             <NavButtons ply={g.ply} total={g.sans.length} onNav={nav} />
@@ -291,5 +292,24 @@ export function NavButtons({ ply, total, onNav }: { ply: number; total: number; 
       <button type="button" className={b} onClick={() => onNav(ply + 1)} disabled={ply >= total} aria-label="Coup suivant"><CaretRight size={18} /></button>
       <button type="button" className={b} onClick={() => onNav(total)} disabled={ply >= total} aria-label="Dernier coup"><CaretDoubleRight size={18} /></button>
     </div>
+  );
+}
+
+/** Feuille de partie compacte pour téléphone : les derniers coups numérotés sur une ligne. */
+export function MoveStrip({ sans, ply, onNav }: { sans: string[]; ply: number; onNav: (p: number) => void }) {
+  const start = Math.max(0, sans.length - 8) & ~1;
+  if (!sans.length) return <p className="h-9 rounded-md border border-rule bg-sheet px-3 text-sm leading-9 text-faint">Feuille de partie : aucun coup</p>;
+  return (
+    <ol className="flex h-9 items-center gap-0.5 overflow-hidden rounded-md border border-rule bg-sheet px-1.5 text-sm" aria-label="Derniers coups">
+      {sans.slice(start).map((s, k) => {
+        const i = start + k;
+        return (
+          <li key={i} className="flex shrink-0 items-center">
+            {i % 2 === 0 && <span className="pr-0.5 pl-1 text-faint tabular">{i / 2 + 1}.</span>}
+            <button type="button" onClick={() => onNav(i + 1)} className={`rounded-[3px] px-1 py-0.5 font-medium tabular ${ply === i + 1 ? 'bg-ink-fill text-on-ink' : ''}`}>{fr(s)}</button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
