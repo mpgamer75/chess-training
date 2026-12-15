@@ -1,165 +1,160 @@
+@AGENTS.md
+
 # Échiquier école : instructions, règles et contexte
 
-Ce fichier est lu par Claude Code à chaque session sur ce dépôt. Il résume ce que l'app fait, pourquoi elle est construite ainsi, et les règles à suivre pour la modifier sans la casser.
+Ce fichier est lu par Claude Code à chaque session. Il dit ce que fait l'app, pourquoi elle est construite ainsi, et les règles à suivre pour la modifier sans la casser. Le contexte produit est dans [PRODUCT.md](PRODUCT.md), la direction visuelle dans [DESIGN.md](DESIGN.md).
 
 ## Contexte
 
-- **Utilisateur :** Henri, francophone, joue pour progresser. Il veut une app qui **imite chess.com** pour s'entraîner : mêmes réflexes, mêmes couleurs de notation, mêmes raccourcis.
-- **Langue :** toute l'interface et tous les textes sont en **français**. La notation affichée est française (R, D, T, F, C) ; les données internes restent en SAN anglaise (K, Q, R, B, N).
-- **But du déploiement :** Vercel (page statique + fonctions Node) avec Neon (Postgres) pour garder **au moins 50 parties** (200 par défaut) avec leur analyse complète.
-- **Origine :** l'app a d'abord été construite comme un artifact Claude (page HTML unique). Elle garde cette forme : pas de framework, une seule page, ce qui la rend légère et facile à reprendre.
+- **Utilisateur :** Henri, francophone, s'entraîne pour progresser. L'app **imite chess.com** : mêmes réflexes, mêmes couleurs de notation, mêmes raccourcis.
+- **Langue :** tout est en **français**. Notation affichée française (R, D, T, F, C) via `fr(san)` ; les données restent en SAN anglaise (K, Q, R, B, N) et en UCI.
+- **Un seul joueur.** Pas de comptes : un `ACCESS_CODE` partagé protège l'API.
+- **Déploiement :** Vercel (Next.js) + Neon (Postgres) pour garder au moins 50 parties (200 par défaut) avec leur analyse.
 
-## Ce que fait l'app (onglets)
+## Pile
 
-| Onglet (hash) | Contenu |
+- **Next.js 16.5** (App Router, Turbopack), **React 19.3**, **TypeScript**, **Tailwind CSS 4** (jetons dans `src/app/globals.css`), **Motion** non utilisé pour l'instant, icônes **Phosphor**.
+- **chess.js 1.4** (API camelCase : `isCheckmate`, `loadPgn`, `getHeaders`… ; `move()` lève une erreur si le coup est illégal : passer par `tryMove()` de `src/lib/chess.ts`).
+- **Stockfish 19 lite single-thread (NNUE)** dans un Web Worker, copié par `scripts/copy-engine.mjs` (postinstall) dans `public/engine/` (ignoré par git). Un seul thread : pas besoin d'en-têtes COOP/COEP.
+- **Neon** via `@neondatabase/serverless` dans des route handlers Node.
+- Lire la doc versionnée dans `node_modules/next/dist/docs/` avant d'écrire du code Next (voir AGENTS.md).
+
+## Pages (routes)
+
+| Route | Contenu |
 |---|---|
-| Cours `#cours` | 10 leçons : valeur des pièces, principes d'ouverture, tempo, fourchette, clouage, enfilade, découverte, finales R+D, R+T, deux tours. Théorie, exemple animé, exercice ou partie contre l'ordinateur. |
-| Ouvertures `#ouvertures` | 28 lignes (ouvertes, semi-ouvertes, 1.d4, gambits, pièges) avec idée, plans, commentaires coup par coup, mode entraînement « rejoue la ligne ». |
-| Mats `#mats` | 16 mats **construits depuis le premier coup** (construction → à toi → reconnaître), puis 15 motifs et finales depuis la position. |
-| Exercices `#exercices` | Série de tous les exercices, avec série en cours et meilleure série. |
-| Parties `#parties` | 6 parties célèbres commentées, lecture auto, « devine le coup du vainqueur ». |
-| Jouer `#jouer` | Partie contre Stockfish (5 niveaux), coach qui note chaque coup, prémouvements, flèches, sauvegarde automatique en fin de partie. |
-| Mes parties `#revue`, `#revue-<id>` | Liste des parties sauvegardées, import PGN, **revue de partie façon chess.com** (précision, graphique, tableau des notes, moments clés, meilleur coup en flèche verte, « Trouver mieux », « Rejouer à partir d'ici »). |
-| Analyse `#analyse` | Analyse libre : FEN/PGN, deux camps, 3 meilleures lignes, chemin vers le mat. |
+| `/` | Accueil : revanche, bots à ton niveau, exercice du jour, leçon en cours, dernières parties. |
+| `/jouer` (`?bot=<id>&color=w\|b\|r`) | Partie contre 14 bots de 250 à 3190, pendule facultative, coach, indice, reprise, prémouvements, sauvegarde auto. |
+| `/cours`, `/cours/[id]` | Leçons interactives par unités (bases, ouverture, tactique, stratégie, finales), progression. |
+| `/exercices` | Exercices classés (tactiques + puzzles des leçons + motifs de mat), classement façon chess.com, série. |
+| `/ouvertures`, `/ouvertures/[id]` | 28 lignes commentées, mode « Rejoue la ligne ». |
+| `/mats`, `/mats/[id]` | 16 mats construits depuis le premier coup (construction, à toi, reconnaître) et 15 motifs. |
+| `/parties`, `/parties/[id]` | 6 parties célèbres commentées, mode « Devine le coup ». |
+| `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN, revue complète façon chess.com. |
+| `/stats` | Progrès : précision dans le temps, grille contre les bots, notes, ouvertures, tes erreurs en exercices. |
+| `/analyse` (`?fen=`) | Analyse libre, 3 lignes, chemin vers le mat expliqué. |
+| `/api/health`, `/api/games`, `/api/games/[id]` | API Neon. |
 
-Les hash ne contiennent que lettres, chiffres et tirets (`mats-c-caro`, `revue-<uuid>`). Le routage coupe au **premier** tiret.
+Les anciennes adresses `#cours`, `#revue-<id>`… sont redirigées par la coque (`Shell.tsx`).
 
 ## Architecture
 
 ```
-public/            ce que Vercel sert
-  index.html       GÉNÉRÉ par scripts/build.mjs, ne pas éditer à la main
-  stockfish.wasm.js, stockfish.wasm, stockfish.js   Stockfish 10 (GPL, voir STOCKFISH-COPYING.txt)
 src/
-  shell.html       structure HTML + CSS (tokens, mise en page)
-  data.js          contenu : OPENINGS, OCATS, LESSONS, MATES, GAMES, CONSTRUCTS
-  app.js           toute la logique client, dans un bloc { … } (aucune variable globale)
-api/               fonctions Vercel (Node, signature Web : export function GET(request))
-  health.js        GET  : la base répond-elle, faut-il un code ?
-  games.js         GET liste, POST création (purge au-delà de MAX_GAMES)
-  game.js          GET / PUT / DELETE ?id=<uuid>
-lib/db.js          client Neon, schéma auto, validation, code d'accès
-db/schema.sql      même schéma, pour psql
-scripts/build.mjs  assemble src/ + chess.js en public/index.html
-scripts/dev-local.mjs  serveur local qui imite Vercel, avec Postgres en mémoire (PGlite)
-tests/             api.test.mjs (PGlite), data.test.mjs (légalité de toutes les lignes)
+  app/                    routes (pages serveur fines qui rendent un composant client)
+    api/                  route handlers Neon
+    globals.css           jetons « Feuille de partie », styles de l'échiquier
+    layout.tsx            coque, police Archivo, script de thème signé par le nonce
+  proxy.ts                CSP à nonce par requête (Next 16 : proxy = ancien middleware)
+  content/                contenu d'échecs typé (types.ts) : openings, lessons, tactics, mates, constructs, games, exercises
+  lib/
+    engine/uci.ts         Engine : file de recherche UCI unique, transport injectable (Worker ou Node)
+    engine/browser.ts     deux workers : getEngine() (bots, coach rapide), getAnalysisEngine() (revue, analyse)
+    bots.ts               bots calibrés, pickBotMove()
+    review.ts             classification des coups, précision, analyzeGame(), moments clés, perf estimée
+    explain.ts, describe.ts  explications en français
+    chess.ts              notation française, FEN de référence, winp, matériel, PGN
+    stats.ts, gameFacts.ts   statistiques pures (testées)
+    client/store.ts       GameStore : adaptateur Neon (API) ou localStorage, même interface
+    client/settings.tsx   réglages (thème, échiquier, sons, coach…)
+    client/progress.ts    progression leçons et exercices (localStorage)
+    server/db.ts          client Neon injectable, validation, code d'accès
+  components/
+    board/                Board (échiquier), Arrows, geometry
+    game/                 Stage (mise en page), PlayerBar, Scoresheet, EvalBar, useKeyNav
+    play/, review/, learn/, analysis/, stats/, home/, shell/, ui/
+tests/
+  unit/                   vitest : moteur, revue (partie de l'Opéra), contenu, exercices vérifiés par Stockfish, API (PGlite), stats, bots
+  e2e/                    Playwright : coups, prémouvements, flèches, promotion, leçons, revue, responsive, sécurité
+  ladder/                 échelle des bots en auto-jeu (long)
+legacy/                   ancienne version (page unique), gardée pour référence
 ```
 
-- **chess.js 0.10.3** est inliné dans la page (API : `move`, `moves({verbose})`, `undo`, `fen`, `in_checkmate`, `load_pgn`, `header`…). Ne pas passer à 1.x sans réécrire les appels (noms en camelCase différents).
-- **Stockfish** tourne dans un Web Worker : `stockfish.wasm.js` d'abord, `stockfish.js` (asm.js) en secours, puis un petit moteur JS (`jsBest`) si aucun ne démarre. Une seule file de recherche (`sfRun`) : une analyse « stream » est arrêtée dès qu'une autre demande arrive. Toujours passer par `sfRun`, jamais `SF.w.postMessage` directement.
-- **Stockage des parties** (`Store` dans app.js) : si `/api/health` répond `db: true`, tout passe par l'API Neon ; sinon (artifact Claude, fichier local, base absente) les parties vont dans `localStorage` (60 max). Le code client est le même dans les deux cas.
-- **Sécurité :** si `ACCESS_CODE` est défini, chaque appel à l'API doit envoyer l'en-tête `x-access-code` (comparaison à temps constant). Le client le demande une fois dans une fenêtre et le garde dans le navigateur. Requêtes SQL toujours paramétrées (`$1`), jamais de concaténation. Les textes venant de la base ou d'un PGN passent par `esc()` avant d'entrer dans du HTML.
+- **Moteur :** toujours passer par `Engine.search()` ; une recherche `interruptible` (analyse continue) cède sa place à la suivante. Un `stop` envoyé avant le `go` est différé (sinon il est perdu).
+- **Stockage :** si `/api/health` répond `db: true`, `getStore()` renvoie l'adaptateur Neon, sinon localStorage (60 parties). Le code client est le même.
+- **Progression des leçons et exercices :** dans le navigateur seulement, car le rôle Neon `chess_app` ne peut pas créer de table.
 
 ## Base Neon (production)
 
-- Projet Neon `chess-training` (id `divine-rice-71789841`), région Frankfurt `aws-eu-central-1`, Postgres 17, branche `br-icy-forest-bgwriyq3`.
-- La table `games` est créée par le propriétaire `neondb_owner`. L'app se connecte avec le rôle **`chess_app`** (lecture et écriture sur `games` seulement : ni CREATE, ni TRUNCATE). `ensureSchema()` ne crée la table que si elle manque, ce qui marche avec ce rôle.
-- Contraintes en base : `result` et `player_color` dans des listes fermées, PGN ≤ 20 000 caractères, 1 à 600 demi-coups.
-- Projet Vercel `chess-training` (équipe `team_Kn8LplazTN1LG9YF3xq2ZUVv`). Variables : `DATABASE_URL` et `ACCESS_CODE` (type sensible, production et preview), `MAX_GAMES=200`.
+- Projet Neon `chess-training` (id `divine-rice-71789841`), Frankfurt `aws-eu-central-1`, Postgres 17, branche `br-icy-forest-bgwriyq3`.
+- Table `games` créée par `neondb_owner`. L'app se connecte avec **`chess_app`** (lecture et écriture sur `games` seulement). `ensureSchema()` ne crée la table que si elle manque. **Pas de nouvelle table ni de colonne sans passer par le propriétaire.** L'Elo du bot est stocké dans `level` (« Bot 1200 »).
+- Contraintes : `result` et `player_color` en listes fermées, PGN ≤ 20 000 caractères, 1 à 600 demi-coups. Analyse revalidée champ par champ, refusée au-delà de 800 Ko.
+- Vercel : `DATABASE_URL`, `ACCESS_CODE` (sensibles), `MAX_GAMES=200`. Région des fonctions `fra1` (`vercel.json`).
 
 ## Commandes
 
 ```
-npm install
-npm run build        # régénère public/index.html après toute modif de src/
-npm test             # API contre Postgres en mémoire + légalité de toutes les données
-npm run dev:local    # http://localhost:3000, API + base en mémoire, sans Neon
+npm install            # copie aussi Stockfish dans public/engine
+npm run dev            # http://localhost:3000 (sans DATABASE_URL : parties dans le navigateur)
+npm run build
+npm run typecheck && npm run lint
+npm test               # vitest : unitaires + contenu + exercices vérifiés par Stockfish 19 (quelques minutes)
+npm run test:e2e       # Playwright (démarre next dev sur 3100 si besoin)
+npm run test:ladder    # échelle des bots en auto-jeu (long)
+node scripts/shots.mjs /route nom [--dark]   # captures desktop + mobile dans .impeccable/review/
 ```
 
-Après chaque modification : `npm run build && npm test`, puis vérifier visuellement (voir « Vérifier »).
+Après chaque modification : `npm run typecheck && npm run lint && npm test`, puis vérifier à l'œil (captures) et `npm run test:e2e` pour ce qui touche l'échiquier ou la revue.
 
-## Règles pour le contenu d'échecs (data.js)
+## Règles pour le contenu d'échecs (`src/content/`)
 
-- **Tout coup ajouté doit passer `npm test`.** Le test rejoue chaque ouverture, partie, démo, exercice et mat construit, et vérifie que les lignes finissant par `#` sont bien mat. Ne jamais écrire une suite de coups de mémoire sans la faire valider.
-- `notes` est indexé par **demi-coup, en partant de 0** : la note `4` s'affiche après le 5e demi-coup (`moves[4]`).
-- Positions spéciales dans `fen` : `start`, `GAME:<id>:<n>`, `OPEN:<id>:<n>`, `OPEN0:<coups>`, `CON:<id>`.
-- Un mat construit (`CONSTRUCTS`) part toujours de la position initiale : `pre` (coups) ou `game` + `cut`, puis `sol`. Pour une nouvelle construction, vérifier en plus avec Stockfish que la position critique a un **mat forcé** (les réponses de `sol` sont la meilleure défense).
-- Les motifs de finale (`MATES`) partent de la position : couloir, arabe, épaulette, D+R, T+R… Henri a demandé de les garder ainsi.
-- Les textes d'ouverture viennent de la théorie classique ; pas de statistiques ni de noms de joueurs inventés.
+- **Tout coup ajouté doit passer `npm test`.** `content.test.ts` rejoue chaque ligne ; `puzzles.engine.test.ts` vérifie avec Stockfish 19 que le premier coup de chaque exercice est le seul gagnant (sauf `accept` ou mat), que chaque coup du joueur est le meilleur et que chaque réponse adverse est la meilleure défense. Ne jamais écrire une suite de coups de mémoire sans la faire valider.
+- Une position qui illustre un principe sans tactique unique (« développe une pièce ») est une étape `quiz`, pas un `puzzle`.
+- `notes` est indexé par **demi-coup, en partant de 0** : la note `4` s'affiche après `moves[4]`.
+- Positions de référence : `start`, `GAME:<id>:<n>`, `OPEN:<id>:<n>`, `OPEN0:<coups>` (`resolveFen`).
+- Un mat construit part de la position initiale (`pre` ou `game` + `cut`, puis `sol`).
+- Pas de statistiques, de classements de vrais joueurs ni d'histoire inventés.
 
 ## Analyse et notation (façon chess.com)
 
-Revue complète (`analyzeGame`) : chaque position est analysée par Stockfish en MultiPV 2 à la profondeur choisie (12 Rapide, 14 Normale, 16 Précise, 18 Très précise), puis une **passe de vérification** recalcule à profondeur +6 (max 22) les positions où les chances de gain bougent de 8 points ou plus, ou où un mat apparaît. Raison : Stockfish 10 rate des sacrifices à faible profondeur (dans la partie de l'Opéra, il ne voit pas 16.Db8+ en profondeur 12 et notait 15.Fxd7+ « gaffe »). Un coup identique au meilleur coup du moteur, ou un coup de théorie, a une perte de 0.
+`analyzeGame` : chaque position en MultiPV 2 à la profondeur choisie (12 Rapide, 14 Normale, 16 Précise, 18 Très précise), puis vérification à profondeur +6 (max 22) des positions où les chances de gain bougent de 8 points ou plus, ou où un mat apparaît. La classification (`classifyGame`) est une fonction pure.
 
-- Évaluation stockée côté Blancs en centipions ; mat = ±(10000 − 10·n).
-- Chances de gain : `winp(cp) = 50 + 50·(2/(1+e^(−0.00368208·cp)) − 1)`.
-- Perte d'un coup = `winp(avant, pour le joueur) − winp(après, pour le joueur)`, en points de pourcentage.
-- Notes, dans l'ordre de priorité :
-  - **Théorie** si le coup suit une ligne de `OPENINGS` (hors pièges) depuis la position initiale ;
-  - **Meilleur** si le coup mate ;
-  - **Occasion manquée** si un mat forcé existait et n'existe plus ;
-  - **Brillant** (!!) si coup meilleur ou quasi (perte < 1) qui sacrifie au moins 2 points de matériel, sans que la position devienne perdante, y compris un sacrifice qui force le mat ;
-  - **Très bon** (!) si c'est le seul bon coup (le 2e choix perd ≥ 15 points) ;
-  - **Meilleur** (★) sinon pour le coup du moteur ;
-  - puis Excellent < 2, Bon < 5, Imprécision < 10, Erreur < 20, Gaffe ≥ 20 (une « gaffe » dans une position déjà perdue devient « erreur »).
-- Précision par coup : `103.1668·e^(−0.04354·perte) − 3.1669` ; précision de la partie = moyenne de la moyenne arithmétique et de la moyenne harmonique.
-- Couleurs des notes (ne pas changer, elles imitent chess.com) : Brillant `#1baca6`, Très bon `#5c8bb0`, Meilleur `#81b64c`, Excellent `#96bc4b`, Bon `#97af8b`, Théorie `#a88865`, Imprécision `#f0c15c`, Erreur `#ffa459`, Occasion manquée `#ff7769`, Gaffe `#fa412d`.
-- Le coach en direct (onglet Jouer) utilise une version plus rapide (profondeur 13, MultiPV 1) et des seuils un peu plus tolérants, avec un garde-fou en centipions : à faible profondeur, Stockfish 10 exagère les écarts (1.f3 sortait « gaffe »).
+- Évaluation côté Blancs en centipions ; mat = ±(10000 − 10·n). `winp(cp) = 50 + 50·(2/(1+e^(−0.00368208·cp)) − 1)`.
+- Perte = `winp(avant) − winp(après)` du point de vue du joueur. Notes par priorité : Théorie (ligne de `OPENINGS` hors pièges), Meilleur si mat, Occasion manquée (mat forcé perdu), Brillant (meilleur ou perte < 1, sacrifie ≥ 2 points, position non perdante), Très bon (seul bon coup : le 2e choix perd ≥ 15), Meilleur ; puis Excellent < 2, Bon < 5, Imprécision < 10, Erreur < 20, Gaffe ≥ 20 (gaffe dans une position déjà perdue → erreur).
+- Précision par coup `103.1668·e^(−0.04354·perte) − 3.1669` ; partie = moyenne des moyennes arithmétique et harmonique. « Performance estimée » : table de correspondance précision → Elo, présentée comme un repère approximatif.
+- Couleurs (ne pas changer) : Brillant `#1baca6`, Très bon `#5c8bb0`, Meilleur `#81b64c`, Excellent `#96bc4b`, Bon `#97af8b`, Théorie `#a88865`, Imprécision `#f0c15c`, Erreur `#ffa459`, Occasion manquée `#ff7769`, Gaffe `#fa412d`. Toujours avec leur symbole, jamais la couleur seule.
+- Coach en direct : profondeur 12, MultiPV 1, seuils plus tolérants avec garde-fou en centipions.
+- **Référence (Stockfish 19, profondeur 12) :** partie de l'Opéra ≈ 98 % pour les Blancs ; Cxb5, Txd7 et Db8+ « Brillant » ; O-O-O et Td1 « Très bon » ; 9…b5 « Erreur ». (Stockfish 10 notait 10…cxb5 gaffe ; Stockfish 19 voit que la faute est 9…b5.)
 
-Format de `analysis` en base (JSONB) : `{ v, depth, engine, evals[n+1], plies[n]: {k, loss, best, bestSan, pv[≤10]}, acc: {w, b}, counts: {w:{k:nb}, b:{k:nb}}, at }`. L'API refuse une analyse dont la longueur ne correspond pas au nombre de coups.
+## Bots
 
-Test de référence : la partie de l'Opéra (Morphy, 1858) en profondeur 12 doit donner environ 94 % pour les Blancs, Cxb5 et Txd7 « Brillant », Fxb5+, O-O-O et Td1 « Très bon », 10…cxb5 « Gaffe », 15.Fxd7+ « Meilleur ».
-
-Import PGN : `cleanPgn()` accepte les exports chess.com et Lichess (horloges `{[%clk]}`, variantes, `$n`, `1...`, en-têtes sans ligne vide).
+- De 1320 à 3190 : `UCI_LimitStrength` + `UCI_Elo` de Stockfish (calibration de l'équipe Stockfish). Temps de réflexion 0,7 à 1,5 s.
+- Sous 1320 : joueur simulé (`weakParams`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), probabilité de coup quelconque qui baisse avec l'Elo. Vérifié par `npm run test:ladder`.
+- Ouvertures préférées par bot (`book`), temps « humain » d'au moins 0,75 s.
 
 ## Comportements chess.com à conserver
 
-- **Flèches :** clic droit + glisser. Rouge par défaut, Shift vert, Alt bleu, Ctrl jaune. Clic droit sans glisser = case colorée. Flèche de cavalier en L. Un clic gauche efface tout ; jouer un coup aussi. Sur mobile, bouton « Mode flèches ».
-- **Prémouvements :** pendant que Stockfish réfléchit, on peut enchaîner plusieurs coups à l'avance (cases rouges). Clic droit ou Échap annule. Un prémouvement devenu illégal est annulé avec un message.
-- **Revue :** pastille de la note sur la case d'arrivée, meilleur coup en flèche verte quand le coup n'est pas bon, graphique cliquable, moments clés.
-- **Barre d'évaluation** à gauche de l'échiquier, bandeaux joueurs avec pièces prises et avantage matériel.
+- **Flèches :** clic droit + glisser. Rouge par défaut, Maj vert, Alt bleu, Ctrl jaune. Clic droit sans glisser = case marquée. Flèche de cavalier en L. Clic gauche ou coup joué : tout s'efface. Clic droit ou Échap : annule prémouvements et sélection.
+- **Prémouvements :** en chaîne pendant que le bot réfléchit (cases rose carbone, position affichée avec les prémouvements joués). Un prémouvement devenu illégal annule la file avec un message.
+- **Revue :** pastille de la note sur la case d'arrivée, meilleur coup en flèche verte, graphique cliquable, moments clés, « Trouver mieux ».
+- **Clavier :** ← → pour parcourir, Début et Fin (ou ↑ ↓).
 
-## Design (ne pas dériver)
+## Design
 
-- Polices : **Schibsted Grotesk** (interface), **Noto Sans Symbols 2** (pièces, glyphes ♚♛♜♝♞♟ pleins, contour pour les blancs).
-- Couleurs : échiquier `#ebecd0` / `#739552` ; dernier coup `#f5f682` / `#b9ca43` ; barre latérale `#17301a` ; accent `#3f7a1f` (`#86c04f` en sombre) ; laiton `#d39a2c` pour les flèches du moteur et le chemin vers le mat ; fond `#e7eae2` / `#121610`. Clair et sombre via `light-dark()`.
-- Mise en page : barre latérale (bas de l'écran sur mobile), échiquier aussi grand que la hauteur le permet (`.bsize`), panneau de 420 px à droite.
-- Animations : glissement des pièces en 320 ms (Web Animations API), fondu de la pièce prise, aucune animation qui ne répond pas à une action. Tout est coupé sous `prefers-reduced-motion`.
-- Rythmes (objet `MS`) : lecture auto 1,8 s, réponse d'exercice 0,85 s, coup de Stockfish ≥ 0,75 s. Henri a trouvé l'ancienne version trop rapide : ne pas raccourcir.
-- Les flèches ne sont redessinées que si elles changent (`B.akey`), sinon elles clignotent.
-- Cibles tactiles ≥ 44 px, focus visible, rien ne déborde à 360 px de large.
+Direction « Feuille de partie » (voir DESIGN.md et `.impeccable/surfaces/`). Papier blanc froid, encre bleue de feuille de partie pour le rail et les actions, carbone jaune (dernier coup) et rose (prémouvements). Police Archivo. Échiquier « encre » par défaut, thèmes Tournoi, Bois, Ardoise, Carbone. Clair et sombre via `data-theme`. Animations : glissement des pièces 200 ms interruptible, tampon du résultat ; tout est coupé sous `prefers-reduced-motion`. Rythmes : lecture auto 1,8 s, réponse d'exercice 0,85 s, coup du bot ≥ 0,75 s (Henri trouvait l'ancienne version trop rapide).
 
-## Règles d'écriture (textes de l'interface et docs)
+## Règles d'écriture
 
-- Français, phrases courtes et précises, en casse normale (pas de MAJUSCULES pour les libellés).
-- Henri n'aime pas les tics d'écriture d'IA : pas de tiret cadratin, pas de structures en trois temps systématiques, pas de transitions toutes faites.
-- Un bouton dit ce qu'il fait (« Lancer l'analyse complète », pas « Valider »). Les erreurs disent quoi faire, sans s'excuser.
-- Notation française dans l'affichage : `fr(san)`.
-
-## Vérifier un changement
-
-1. `npm run build && npm test`
-2. `npm run dev:local`, puis ouvrir les onglets touchés. Pour l'automatiser : Playwright (`python -m playwright` ou `npx playwright`) qui clique sur `[data-sq=e2]` puis `[data-sq=e4]` et prend une capture.
-3. Pour une revue de partie : importer un PGN dans « Mes parties », attendre la fin de l'analyse, vérifier la précision, le graphique et les notes.
-
-## Déploiement
-
-Voir README.md. En bref : dépôt GitHub → projet Vercel → Storage > Neon (crée `DATABASE_URL`) → variable `ACCESS_CODE` → redéployer. Le schéma se crée tout seul au premier appel de `/api/health`. Région des fonctions : `fra1` (vercel.json), à aligner avec la région de la base Neon (choisir Frankfurt `eu-central-1`).
+- Français, phrases courtes et précises, casse normale.
+- Pas de tiret cadratin ni demi-cadratin (le test de contenu les refuse), pas de tics d'écriture d'IA.
+- Un bouton dit ce qu'il fait (« Lancer l'analyse complète »). Les erreurs disent quoi faire, sans s'excuser.
 
 ## Sécurité
 
-- En-têtes dans `vercel.json` : CSP stricte (`connect-src 'self'`, `worker-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP.
-- Le build ajoute dans `index.html` une CSP par **empreintes SHA-256** des scripts intégrés : un script injecté ne peut pas s'exécuter. Toute modif de script passe donc par `npm run build`.
-- `'wasm-unsafe-eval'` est nécessaire pour Stockfish WebAssembly, rien de plus large.
-- Mauvais code d'accès : réponse 401 après 600 ms. L'analyse envoyée est revalidée et réécrite champ par champ côté serveur (notes dans une liste fermée, UCI et SAN contrôlés).
-
-## Mobile et icônes
-
-- Icônes dans `public/` : `favicon.ico` (16 à 64 px), `favicon.svg`, `apple-touch-icon.png` (180), `icon-192/512.png`, `manifest.webmanifest`. Ajout à l'écran d'accueil iPhone en mode application.
-- Sous 760 px : barre d'onglets en bas (Cours, Ouvertures, Mats, Jouer, Mes parties, Plus) avec zone sûre iPhone, feuille « Plus » pour Exercices, Parties célèbres, Analyse ; contrôles en rangée défilante ; échiquier pleine largeur. Testé à 402 px (iPhone 17) et 430 px (iPhone 15 Pro Max).
+- `src/proxy.ts` : CSP par requête avec nonce et `'strict-dynamic'`, `'wasm-unsafe-eval'` (Stockfish), `worker-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. `style-src` garde `'unsafe-inline'` (attributs style rendus côté serveur). Toutes les pages sont donc rendues dynamiquement.
+- `next.config.ts` : HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, pas de `X-Powered-By`.
+- API : code d'accès en temps constant, 401 après 600 ms, SQL toujours paramétré, analyse réécrite champ par champ.
+- Le Worker Stockfish est servi par la même origine (`/engine/`), jamais par un CDN.
 
 ## Pièges connus
 
-- `public/index.html` est généré : toute modif directe est perdue au prochain build.
-- Le Worker Stockfish doit être servi depuis la même origine (`/stockfish.wasm.js`) ; ne pas le charger depuis un CDN.
-- Les unités `cqw` des pièces dépendent de `container-type:size` sur `.sq`.
-- `render()` reconstruit tout l'échiquier : passer par `B.anim` pour animer et par `flashSq` pour colorer une case sans tout redessiner.
-- Corps de requête Vercel limité à 4,5 Mo ; une analyse fait environ 20 à 60 Ko, l'API refuse au-delà de 800 Ko.
-- Plan Hobby : fonctions limitées à 300 s, largement suffisant ici (l'analyse tourne dans le navigateur, pas sur le serveur).
+- `public/engine/` est généré par `npm install` ; si le moteur ne démarre pas en local, lancer `npm run engine:copy`.
+- Git Bash réécrit les chemins `/route` passés à node : préfixer par `MSYS_NO_PATHCONV=1`.
+- `usePuzzle` repart de zéro quand le tableau `solution` change d'identité : passer des tableaux stables (ceux du contenu).
+- Les règles `react-hooks` de React 19 interdisent de lire une ref pendant le rendu : le contrôleur de partie publie un instantané (`snap`).
 
 ## Pistes suivantes
 
-- Estimation d'Elo de la partie à partir de la précision.
-- Import direct des parties chess.com via leur API publique (`api.chess.com/pub/player/<pseudo>/games/<année>/<mois>`), depuis une fonction Vercel.
-- Exercices générés à partir de ses propres gaffes (positions avant chaque « Gaffe » de « Mes parties »).
-- Stockfish plus récent (16+, NNUE) si les fichiers wasm restent servis depuis la même origine.
+- Import direct des parties chess.com via leur API publique, depuis une route serveur.
+- Synchroniser la progression des leçons dans Neon (demande une table créée par le propriétaire).
+- Pendule « Fischer » pour le bot plus fine, et parties à partir d'une position.

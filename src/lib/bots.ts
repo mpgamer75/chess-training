@@ -3,7 +3,7 @@
 //   l'équipe Stockfish contre des moteurs de référence. On garde un temps de réflexion proche d'une partie rapide.
 // - Sous 1320 : Stockfish ne descend pas plus bas. On simule un joueur débutant : recherche courte en MultiPV,
 //   choix au hasard pondéré par la perte (softmax), et une probabilité de coup quelconque qui baisse avec l'Elo.
-//   Ces paramètres sont vérifiés par scripts/bot-ladder.mjs (les bots plus forts doivent battre les plus faibles).
+//   Ces paramètres sont vérifiés par tests/ladder (npm run test:ladder) : chaque bot doit battre le précédent.
 import { Chess } from 'chess.js';
 import type { Engine, EngineLine } from './engine/uci';
 import { OPENINGS } from '@/content/openings';
@@ -113,7 +113,7 @@ export function thinkTime(elo: number, legalCount: number, rnd: number): number 
 }
 
 /** Choisit le coup du bot (UCI). `rng` est injectable pour les tests. */
-export async function pickBotMove(engine: Engine, fen: string, sans: string[], bot: Bot, rng: () => number = Math.random): Promise<string | null> {
+export async function pickBotMove(engine: Engine, fen: string, sans: string[], bot: Bot, rng: () => number = Math.random, opts: { movetime?: number } = {}): Promise<string | null> {
   const c = new Chess(fen);
   const legal = c.moves({ verbose: true });
   if (!legal.length) return null;
@@ -126,7 +126,7 @@ export async function pickBotMove(engine: Engine, fen: string, sans: string[], b
     }
   }
   if (bot.elo >= 1320) {
-    const movetime = bot.elo >= 2600 ? 1500 : bot.elo >= 2000 ? 1000 : 700;
+    const movetime = opts.movetime ?? (bot.elo >= 2600 ? 1500 : bot.elo >= 2000 ? 1000 : 700);
     const r = await engine.search(fen, { movetime, elo: bot.elo >= 3190 ? 3190 : bot.elo, multipv: 1 });
     return r.best ?? moveToUci(legal[0]);
   }

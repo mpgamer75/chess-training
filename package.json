@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:ladder": "vitest run --config vitest.ladder.config.ts"
   },
   "engines": {
     "node": ">=22"

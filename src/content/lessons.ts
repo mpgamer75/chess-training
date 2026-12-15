@@ -1,676 +1,2125 @@
 import type { Lesson } from './types';
 
+// Cours : 23 leçons rangées comme un parcours, des règles aux finales de tours.
+// Chaque exercice (étape `puzzle`) est vérifié par tests/unit/puzzles.engine.test.ts :
+// le premier coup est le seul qui gagne (ou un mat forcé) et les réponses sont la meilleure défense.
+// Les positions de concept (développer, roquer) sont des quiz, pas des exercices.
+
 export const LESSONS: Lesson[] = [
- {
-  "id": "valeurs",
-  "title": "Valeur des pièces",
-  "unit": "Les bases",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Chaque pièce a une valeur approximative en points de pion : pion 1, cavalier 3, fou 3, tour 5, dame 9. Le roi est inestimable.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Chaque pièce a une valeur approximative en points de pion : pion 1, cavalier 3, fou 3, tour 5, dame 9. Le roi est inestimable.",
-     "Ces chiffres servent à juger les échanges. Donner un fou (3) contre une tour (5), c'est « gagner la qualité ».",
-     "Mais l'activité compte autant : un cavalier centralisé vaut souvent plus qu'une tour enfermée."
+  /* ================================================================ Les bases */
+  {
+    id: 'valeurs',
+    title: 'Valeur des pièces',
+    unit: 'Les bases',
+    level: 'Débutant',
+    minutes: 10,
+    summary: 'Compter le matériel en points pour savoir si un échange est bon, mauvais ou égal.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le barème',
+        body: [
+          'Pour comparer des pièces, on les mesure en **points de pion** : pion 1, cavalier 3, fou 3, tour 5, dame 9.',
+          "Le **roi** n'a pas de prix. On ne peut ni le prendre ni l'échanger : le mater termine la partie.",
+          "Ce barème est un repère. Une pièce active et bien placée vaut plus qu'une pièce enfermée derrière ses propres pions.",
+        ],
+        fen: 'start',
+      },
+      {
+        kind: 'text',
+        title: 'Les échanges à connaître',
+        body: [
+          "Un **échange égal** ne change pas l'équilibre : cavalier contre fou, tour contre tour.",
+          '**Gagner la qualité**, c\'est prendre une tour (5) en donnant un fou ou un cavalier (3) : on gagne 2 points. La perdre, c\'est l\'inverse.',
+          "Deux pièces mineures (6) valent en général un peu plus qu'une tour (5). Une dame vaut à peu près une tour, une pièce mineure et un pion.",
+          'La **paire de fous** est un petit avantage quand la position s\'ouvre : à deux, les fous couvrent les cases des deux couleurs.',
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'Compter attaquants et défenseurs',
+        body: [
+          'Avant de prendre, compte les pièces qui **attaquent** la case et celles qui la **défendent**.',
+          'Ici, le pion d5 est attaqué deux fois (cavalier c3, tour d1) et défendu deux fois (cavalier f6, tour d8).',
+          "À égalité d'attaquants et de défenseurs, celui qui défend a le dernier mot : prendre fait perdre du matériel.",
+        ],
+        fen: '3r2k1/5ppp/5n2/3p4/8/2N5/5PPP/3R2K1 w - - 0 1',
+        arrows: [
+          ['c3', 'd5', 'g'],
+          ['d1', 'd5', 'g'],
+          ['f6', 'd5', 'r'],
+          ['d8', 'd5', 'r'],
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'Le décompte, coup par coup',
+        fen: '3r2k1/5ppp/5n2/3p4/8/2N5/5PPP/3R2K1 w - - 0 1',
+        intro: 'Regarde ce qui arrive si les Blancs prennent quand même en d5. Compte les points à chaque coup.',
+        moves: [
+          { san: 'Nxd5', say: 'Le cavalier prend le pion : les Blancs gagnent 1 point.', arrows: [['f6', 'd5', 'r']] },
+          { san: 'Nxd5', say: 'Le cavalier f6 reprend. Bilan provisoire : les Blancs ont pris 1 et perdu 3.' },
+          { san: 'Rxd5', say: 'La tour reprend le cavalier : 4 points pris, 3 perdus.', arrows: [['d8', 'd5', 'r']] },
+          {
+            san: 'Rxd5',
+            say: 'La tour d8 a le dernier mot. Bilan : les Blancs ont pris 4 points (pion et cavalier) et en ont perdu 8 (cavalier et tour).',
+            marks: ['d5'],
+          },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Prendre ou pas ?',
+        question: 'La tour d7 est attaquée par le fou b5 et la dame d1, et défendue par la dame d8. Que rapporte Fxd7 ?',
+        fen: '3q2k1/3r1ppp/8/1B6/8/8/5PPP/3Q2K1 w - - 0 1',
+        arrows: [
+          ['b5', 'd7', 'g'],
+          ['d1', 'd7', 'g'],
+          ['d8', 'd7', 'r'],
+        ],
+        options: [
+          {
+            text: 'Une tour entière : si la dame noire reprend, Dxd7 gagne la dame.',
+            correct: true,
+            why: "Deux attaquants contre un défenseur. Après Fxd7 Dxd7 Dxd7, les Blancs ont pris tour et dame pour un fou. Les Noirs ne reprennent donc pas, et la tour est perdue.",
+          },
+          {
+            text: 'La qualité seulement, car la dame reprend le fou.',
+            correct: false,
+            why: 'La dame noire peut reprendre, mais elle se fait alors prendre par la dame d1. Compte les attaquants : ils sont deux.',
+          },
+          {
+            text: 'Rien : la tour est défendue, le fou est perdu.',
+            correct: false,
+            why: 'Une pièce défendue une fois et attaquée deux fois tombe. La dame d1 soutient le fou sur la colonne d.',
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Une pièce oubliée',
+        fen: '4k3/8/8/8/3r4/8/2N2PPP/6K1 w - - 0 1',
+        goal: 'Gagne du matériel.',
+        solution: ['Nxd4'],
+        hints: ['Une pièce noire est à portée de ton cavalier.', 'La tour d4 n\'est défendue par rien.'],
+        explain: 'Cxd4 gagne une tour (5 points) gratuitement. Avant chaque coup, cherche les pièces adverses non défendues : on dit qu\'elles sont « en prise ».',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La bonne prise',
+        fen: '4k3/8/8/1p6/n5q1/8/5PPP/3Q2K1 w - - 0 1',
+        goal: 'Ta dame est attaquée. Trouve la prise qui rapporte le plus.',
+        solution: ['Qxg4'],
+        hints: [
+          'Deux pièces noires sont à portée de ta dame. Laquelle est défendue ?',
+          'Le cavalier a4 est protégé par le pion b5. La dame g4, elle, ne l\'est pas.',
+        ],
+        explain: "Dxg4 prend la dame (9) sans rien rendre. Dxa4 serait une gaffe : bxa4 et tu donnes ta dame pour un cavalier, tout en laissant la dame noire en g4.",
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Pion 1, cavalier 3, fou 3, tour 5, dame 9.',
+          "Compte attaquants et défenseurs avant de prendre. Commence l'échange avec ta pièce la moins chère.",
+          "Le matériel n'est pas tout : un roi exposé ou une pièce inactive peut compter plus que quelques points.",
+        ],
+      },
     ],
-    "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "4k3/8/8/3q4/8/8/3R4/3RK3 w - - 0 1",
-    "goal": "Gagne du matériel : la dame noire est sur la colonne d.",
-    "solution": [
-     "Rxd5"
+  },
+  {
+    id: 'mat-pat',
+    title: 'Échec, mat et pat',
+    unit: 'Les bases',
+    level: 'Débutant',
+    minutes: 10,
+    summary: 'Reconnaître un échec, savoir le parer, distinguer le mat (victoire) du pat (nulle).',
+    steps: [
+      {
+        kind: 'text',
+        title: "L'échec",
+        body: [
+          'Un roi est **en échec** quand une pièce adverse l\'attaque. On doit parer tout de suite : aucun autre coup n\'est permis.',
+          'On pare en **déplaçant** le roi, en **prenant** la pièce qui donne échec, ou en **interposant** une pièce sur la ligne d\'attaque.',
+          'Ici, le fou b5 donne échec au roi e8. Le roi n\'a aucune case libre, mais les Noirs peuvent interposer une pièce en c6 (Cc6) ou en d7 (Cd7, Fd7, Dd7).',
+        ],
+        fen: 'rnbqkbnr/pp2pppp/3p4/1Bp5/4P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3',
+        arrows: [['b5', 'e8', 'r']],
+      },
+      {
+        kind: 'text',
+        title: 'Le mat',
+        body: [
+          "Si aucune parade n'existe, le roi est **mat** et la partie est finie.",
+          'Ici, la tour d8 donne échec. Les pions f7, g7 et h7 enferment le roi, la tour contrôle f8 et h8, et aucune pièce noire ne peut prendre la tour ni s\'interposer.',
+        ],
+        fen: '3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1',
+        arrows: [['d8', 'g8', 'r']],
+        marks: ['f8', 'h8'],
+      },
+      {
+        kind: 'text',
+        title: 'Le pat',
+        body: [
+          "Le **pat** : le camp au trait n'est pas en échec mais n'a aucun coup légal. La partie est **nulle**.",
+          "Ici, le roi a8 n'est pas attaqué, mais a7, b7 et b8 sont tous contrôlés. Les Noirs n'ont plus de coup : pat.",
+          "C'est le piège classique quand on a une grosse avance. Avant chaque coup, vérifie qu'il restera un coup à l'adversaire, ou que ton coup donne mat.",
+        ],
+        fen: 'k7/8/1QK5/8/8/8/8/8 b - - 0 1',
+        marks: ['a7', 'b7', 'b8'],
+      },
+      {
+        kind: 'quiz',
+        title: 'Mat ou pat ?',
+        question: 'Les Blancs jouent. Lequel de ces coups fait pat ?',
+        fen: 'k7/2K5/8/8/8/8/8/1Q6 w - - 0 1',
+        options: [
+          {
+            text: 'Db6',
+            correct: true,
+            why: 'Après Db6, le roi a8 n\'est pas en échec mais a7, b7 et b8 sont contrôlés. Les Noirs n\'ont aucun coup : pat, partie nulle.',
+          },
+          {
+            text: 'Da1',
+            correct: false,
+            why: 'Da1 donne échec sur la colonne a. Le roi ne peut aller ni en b7 ni en b8, contrôlées par le roi c7 : c\'est mat.',
+          },
+          {
+            text: 'Db7',
+            correct: false,
+            why: "Db7 donne échec, la dame est protégée par le roi c7 et couvre a7 et b8 : c'est mat.",
+          },
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'Le coup du berger',
+        fen: 'start',
+        intro: 'Le mat le plus célèbre chez les débutants. Il vise f7, la case que seul le roi noir protège.',
+        moves: [
+          { san: 'e4', say: 'Le pion libère la dame et le fou f1.' },
+          { san: 'e5', say: 'Réponse symétrique.' },
+          { san: 'Bc4', say: 'Le fou vise f7.', arrows: [['c4', 'f7', 'r']] },
+          { san: 'Nc6', say: 'Développement naturel, mais f7 reste fragile.' },
+          { san: 'Qh5', say: 'La dame attaque f7 une deuxième fois, et aussi e5.', arrows: [['h5', 'f7', 'r'], ['c4', 'f7', 'r']] },
+          { san: 'Nf6', say: 'Le cavalier attaque la dame, mais ne défend pas f7. Il fallait jouer De7 ou g6.' },
+          { san: 'Qxf7#', say: 'Mat. La dame est protégée par le fou, le roi ne peut ni la prendre ni fuir : d7, e7 et f8 sont bloquées ou contrôlées.', marks: ['f7'] },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Mate, sans faire pat',
+        fen: 'k7/2K5/8/8/8/8/8/1Q6 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Qb7#'],
+        hints: ['Le roi noir est dans le coin. Ta dame peut-elle venir tout près, protégée par ton roi ?', 'Db7 : la dame est protégée par le roi c7.'],
+        explain: 'Db7# : la dame donne échec, contrôle a7 et b8, et le roi c7 la protège. Da1# et Da2# matent aussi. Méfie-toi de Db6, qui fait pat.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le mat arabe',
+        fen: '7k/7p/5N2/8/8/8/8/6RK w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Rg8#'],
+        hints: ['La tour et le cavalier travaillent ensemble.', 'Le cavalier f6 protège g8.'],
+        explain: 'Tg8# : la tour donne échec, le cavalier f6 la protège et contrôle aussi h7. Le roi h8 n\'a plus de case. On appelle ce motif le mat arabe.',
+      },
+      {
+        kind: 'puzzle',
+        title: "L'escalier",
+        fen: '7k/8/8/8/8/8/R7/1R4K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Ra7', 'Kg8', 'Rb8#'],
+        hints: ['Une tour enferme le roi, l\'autre donne le mat.', 'Ta7 interdit la 7e rangée au roi noir.'],
+        explain: 'Ta7 coupe la 7e rangée : le roi noir ne peut que rester sur la 8e. Puis Tb8# : la tour donne échec sur la rangée et l\'autre tour couvre la 7e. Tb7 suivi de Ta8# marche aussi.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Échec : parer tout de suite, en bougeant le roi, en prenant ou en interposant.',
+          'Mat : aucune parade, la partie est gagnée.',
+          'Pat : pas en échec mais aucun coup, la partie est nulle. Avec une grosse avance, vérifie toujours les cases du roi adverse.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'regles',
+    title: 'Roque, prise en passant, promotion',
+    unit: 'Les bases',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Maîtriser les trois coups spéciaux et les conditions précises qui les autorisent.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le roque',
+        body: [
+          "Le **roque** déplace deux pièces en un coup : le roi va de deux cases vers une tour, et la tour saute par-dessus le roi.",
+          'Petit roque (O-O) : roi en g1, tour en f1. Grand roque (O-O-O) : roi en c1, tour en d1. Même chose pour les Noirs sur la 8e rangée.',
+          'Conditions : ni le roi ni cette tour n\'ont encore bougé, aucune pièce entre eux, le roi n\'est **pas en échec**, et il ne **traverse** ni n\'**arrive** sur une case attaquée.',
+        ],
+        fen: 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1',
+        arrows: [
+          ['e1', 'g1', 'g'],
+          ['h1', 'f1', 'g'],
+          ['e1', 'c1', 'b'],
+          ['a1', 'd1', 'b'],
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'Petit et grand roque',
+        fen: 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1',
+        intro: 'Les deux roques, joués coup par coup.',
+        moves: [
+          { san: 'O-O', say: 'Petit roque : le roi arrive en g1, la tour en f1. Le roi est abrité derrière ses pions.', marks: ['g1', 'f1'] },
+          { san: 'O-O-O', say: 'Grand roque noir : le roi va en c8, la tour en d8. La tour arrive directement sur la colonne centrale d.', marks: ['c8', 'd8'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Peut-on roquer ?',
+        question: 'Les Blancs peuvent-ils faire le petit roque ?',
+        fen: 'r3k2r/8/8/8/8/8/6b1/R3K2R w KQkq - 0 1',
+        arrows: [['g2', 'f1', 'r']],
+        options: [
+          {
+            text: 'Non : le roi traverserait f1, attaquée par le fou g2.',
+            correct: true,
+            why: 'Le roi ne peut pas traverser une case attaquée. Le fou g2 contrôle f1, donc le petit roque est interdit pour le moment.',
+          },
+          {
+            text: "Non, parce que la tour h1 est attaquée par le fou.",
+            correct: false,
+            why: "Une tour attaquée peut roquer. Seules comptent les cases du roi : celle de départ, celle qu'il traverse et celle d'arrivée.",
+          },
+          {
+            text: "Oui, puisque le roi n'est pas en échec.",
+            correct: false,
+            why: "Ne pas être en échec ne suffit pas. Le roi ne doit pas non plus traverser f1, qui est attaquée.",
+          },
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'La prise en passant',
+        body: [
+          'Un pion qui avance de **deux cases** et s\'arrête **à côté** d\'un pion adverse peut être pris comme s\'il n\'avait avancé que d\'une case.',
+          'Ici, les Noirs viennent de jouer d7-d5. Le pion e5 peut le prendre en allant en d6.',
+          'Ce droit ne dure qu\'**un coup** : maintenant ou jamais.',
+        ],
+        fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1',
+        arrows: [['e5', 'd6', 'g']],
+        marks: ['d5'],
+      },
+      {
+        kind: 'demo',
+        title: 'La prise en passant en action',
+        fen: '4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1',
+        intro: 'Le pion noir veut passer à côté du pion e5 en avançant de deux cases.',
+        moves: [
+          { san: 'd5', say: 'Le pion avance de deux cases et se retrouve à côté du pion e5.', arrows: [['e5', 'd6', 'g']] },
+          { san: 'exd6', say: 'Prise en passant : le pion e5 arrive en d6 et le pion d5 disparaît. Le coup suivant, ce n\'était plus possible.', marks: ['d6'] },
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'La promotion',
+        body: [
+          'Un pion qui atteint la dernière rangée se transforme en **dame, tour, fou ou cavalier**, au choix. Jamais en roi.',
+          'On choisit presque toujours la dame. On prend une autre pièce, c\'est la **sous-promotion**, dans deux cas : la dame ferait pat, ou le cavalier donne un échec que la dame ne donnerait pas.',
+        ],
+        fen: '8/2q1P1k1/8/8/8/8/7P/6K1 w - - 0 1',
+        marks: ['e8'],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le bon choix de pièce',
+        fen: '8/2q1P1k1/8/8/8/8/7P/6K1 w - - 0 1',
+        goal: 'Promeus ton pion et gagne la dame noire.',
+        solution: ['e8=N+', 'Kg6', 'Nxc7'],
+        hints: ['Une dame en e8 ne gagnerait rien. Quelle pièce donnerait échec ?', 'Un cavalier en e8 attaque g7 et c7.'],
+        explain: 'e8=C+ : le nouveau cavalier donne échec au roi g7 et attaque la dame c7. Le roi doit bouger, puis Cxc7. Avec e8=D, les Noirs auraient simplement gardé leur dame.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'En passant, avec échec',
+        fen: '6k1/3r2pp/8/2pP4/8/8/B5PP/6K1 w - c6 0 1',
+        goal: 'Les Noirs viennent de jouer c7-c5. Gagne la tour.',
+        solution: ['dxc6+', 'Kf8', 'cxd7'],
+        hints: ['Le pion d5 bloque la diagonale de ton fou a2.', 'La prise en passant dxc6 libère la diagonale vers g8.'],
+        explain: "dxc6 en passant ouvre la diagonale a2-g8 : échec à la découverte. Le roi doit bouger, et le pion c6 prend la tour d7. Un coup plus tard, la prise en passant n'aurait plus été permise.",
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Roque : pas en échec, pas de case attaquée sur le trajet du roi, ni roi ni tour déjà joués.',
+          'Prise en passant : seulement juste après le double pas du pion adverse.',
+          'Promotion : la dame presque toujours, le cavalier quand il donne un échec décisif.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "principes",
-  "title": "Les 5 principes de l'ouverture",
-  "unit": "Ouverture",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "1. Contrôler le centre (e4, d4, e5, d5) avec les pions et les pièces.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "1. Contrôler le centre (e4, d4, e5, d5) avec les pions et les pièces.",
-     "2. Développer les pièces mineures (cavaliers puis fous) avant de sortir la dame.",
-     "3. Roquer tôt pour mettre le roi à l'abri et connecter les tours.",
-     "4. Ne pas jouer deux fois la même pièce sans raison.",
-     "5. Ne pas prendre de pions « empoisonnés » si cela coûte du développement."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "start",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "e4",
-      "say": "Un pion au centre : il libère le fou f1 et la dame.",
-      "arrows": [
-       [
-        "e2",
-        "e4",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "e5",
-      "say": "Les Noirs font de même."
-     },
-     {
-      "san": "Nf3",
-      "say": "Développement + attaque de e5.",
-      "arrows": [
-       [
-        "f3",
-        "e5",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Nc6",
-      "say": "Défense naturelle."
-     },
-     {
-      "san": "Bc4",
-      "say": "Le fou sort sur une diagonale active vers f7.",
-      "arrows": [
-       [
-        "c4",
-        "f7",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Bc5",
-      "say": "Symétrie."
-     },
-     {
-      "san": "O-O",
-      "say": "Roque : le roi est à l'abri, la tour entre en jeu. Six coups, quatre pièces actives."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
-    "goal": "Joue le coup qui développe une pièce ET défend e4.",
-    "solution": [
-     "Nc3"
+  },
+  /* ================================================================ Finales de base */
+  {
+    id: 'kq',
+    title: 'Mat avec dame et roi',
+    unit: 'Finales',
+    level: 'Débutant',
+    minutes: 10,
+    summary: 'Mater un roi seul avec la dame et le roi, sans jamais faire pat.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'La méthode',
+        body: [
+          'La dame seule ne peut pas mater : il faut l\'aide du roi.',
+          "**Étape 1 :** avec la dame, réduis la zone du roi adverse. Place-la à un saut de cavalier du roi noir : elle lui retire beaucoup de cases sans donner échec.",
+          '**Étape 2 :** quand le roi noir est sur le bord, approche ton roi. **Étape 3 :** mate sur le bord, la dame protégée par le roi ou couvrant toute la rangée.',
+        ],
+        fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1',
+      },
+      {
+        kind: 'demo',
+        title: 'La dame tient le couloir, le roi monte',
+        fen: '7k/8/8/8/8/5K2/8/6Q1 w - - 0 1',
+        intro: 'La dame g1 tient la colonne g : le roi noir est enfermé sur la colonne h. Il reste à amener le roi blanc.',
+        arrows: [['g1', 'g8', 'b']],
+        moves: [
+          { san: 'Kf4', say: "La dame ne bouge plus. C'est au roi de venir." },
+          { san: 'Kh7', say: 'Le roi noir fait des allers-retours sur la colonne h.' },
+          { san: 'Kf5', say: 'Le roi blanc avance en diagonale, le chemin le plus court.' },
+          { san: 'Kh8', say: 'Toujours enfermé.' },
+          { san: 'Kf6', say: 'Le roi blanc protège maintenant g7. Attention au pat : le roi noir doit toujours garder une case.' },
+          { san: 'Kh7', say: 'Le roi noir a encore h7 et h8 : pas de pat.' },
+          { san: 'Qg7#', say: 'Mat : la dame donne échec, protégée par le roi f6, et contrôle h8, h6 et g6.', marks: ['g7'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Attention au pat',
+        question: 'Le roi noir est en h8, le roi blanc en g6, la dame en b1. Quel coup est une erreur ?',
+        fen: '7k/8/6K1/8/8/8/8/1Q6 w - - 0 1',
+        options: [
+          {
+            text: 'Db7',
+            correct: true,
+            why: 'Après Db7, le roi h8 n\'est pas en échec et n\'a plus de case : g8 et g7 sont tenues par la dame ou le roi. C\'est pat.',
+          },
+          {
+            text: 'Db8',
+            correct: false,
+            why: 'Db8 est mat : échec sur la 8e rangée, et le roi g6 couvre g7 et h7.',
+          },
+          {
+            text: 'Df5',
+            correct: false,
+            why: "Df5 n'est pas pat : le roi h8 garde la case g8. Ce n'est pas le plus rapide, mais ce n'est pas une erreur.",
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Mat sur la rangée',
+        fen: '7k/8/6K1/8/8/8/8/1Q6 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Qb8#'],
+        hints: ['Le roi blanc couvre déjà g7 et h7.', 'Donne échec sur la 8e rangée.'],
+        explain: 'Db8# : la dame tient toute la 8e rangée, le roi g6 couvre g7 et h7. Méfie-toi de Db7, qui fait pat.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le roi d\'abord',
+        fen: '7k/8/8/6K1/8/8/8/1Q6 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Kg6', 'Kg8', 'Qb8#'],
+        hints: ['La dame ne peut pas mater seule : il faut rapprocher le roi.', 'Rg6 prend g7 et h7 au roi noir.'],
+        explain: 'Rg6 enlève g7 et h7 au roi noir, qui ne peut aller qu\'en g8. Puis Db8# sur la 8e rangée.',
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1',
+        goal: 'Mate le roi noir.',
+        win: 'mate',
+        maxMoves: 30,
+        tips: [
+          'Place la dame à un saut de cavalier du roi noir pour réduire sa zone.',
+          'Quand le roi noir est sur un bord, amène ton roi.',
+          'Avant chaque coup de dame, compte les cases qui restent au roi noir : zéro sans échec, c\'est pat.',
+        ],
+      },
     ],
-    "accept": [
-     "d3",
-     "Bd3"
+  },
+  {
+    id: 'kr',
+    title: 'Mat avec tour et roi',
+    unit: 'Finales',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Pousser le roi adverse sur le bord avec la tour et le roi, puis le mater en opposition.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le principe',
+        body: [
+          'La tour **coupe** le roi adverse : elle lui interdit une rangée ou une colonne entière.',
+          'Le roi aide à repousser l\'adversaire. Le mat se donne sur le bord, quand les deux rois sont **face à face** (en opposition) et que la tour donne échec sur la rangée du bord.',
+          'Quand les rois ne sont pas face à face, un **coup d\'attente** de la tour oblige le roi adverse à se placer en face.',
+        ],
+        fen: '6k1/8/6K1/8/8/8/8/R7 w - - 0 1',
+        arrows: [['a1', 'a8', 'g']],
+      },
+      {
+        kind: 'demo',
+        title: 'Couper, approcher, mater',
+        fen: '7k/8/8/8/8/6K1/8/R7 w - - 0 1',
+        intro: 'Le roi noir est déjà sur la 8e rangée. La tour va l\'y enfermer.',
+        moves: [
+          { san: 'Ra7', say: 'La tour coupe la 7e rangée : le roi noir est prisonnier de la 8e.', arrows: [['a7', 'h7', 'b']] },
+          { san: 'Kg8', say: 'Le roi noir se rapproche du centre.' },
+          { san: 'Kg4', say: 'Le roi blanc monte.' },
+          { san: 'Kf8', say: 'Toujours sur la 8e rangée.' },
+          { san: 'Kf5', say: 'Le roi blanc continue.' },
+          { san: 'Kg8', say: 'Le roi noir revient.' },
+          { san: 'Kg6', say: 'Les rois sont face à face, mais c\'est aux Noirs de jouer.' },
+          { san: 'Kf8', say: 'Le roi noir évite l\'opposition.' },
+          { san: 'Rb7', say: "Coup d'attente : la tour reste sur la 7e rangée. Le roi noir n'a que e8 et g8.", arrows: [['b7', 'h7', 'b']] },
+          { san: 'Kg8', say: 'Le roi noir se met face au roi blanc.' },
+          { san: 'Rb8#', say: 'Mat : échec sur la 8e rangée, le roi g6 couvre f7, g7 et h7.', marks: ['g8'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Quel coup ?',
+        question: 'Roi noir en g8, roi blanc en g6, tour en a7. Les Blancs jouent. Que faire ?',
+        fen: '6k1/R7/6K1/8/8/8/8/8 w - - 0 1',
+        options: [
+          {
+            text: 'Ta8#',
+            correct: true,
+            why: 'Les rois sont face à face : la tour donne échec sur la 8e rangée et le roi g6 couvre f7, g7 et h7. Mat.',
+          },
+          {
+            text: "Tb7, un coup d'attente",
+            correct: false,
+            why: "Le coup d'attente sert quand les rois ne sont pas face à face. Ici, le mat est immédiat.",
+          },
+          {
+            text: 'Rf6',
+            correct: false,
+            why: 'Le roi quitte l\'opposition et le roi noir respire en h8. On perd du temps.',
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Mat sur le bord',
+        fen: '6k1/8/6K1/8/8/8/8/R7 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Ra8#'],
+        hints: ['Les rois sont face à face.', 'Donne échec sur la 8e rangée.'],
+        explain: 'Ta8# : la tour contrôle la 8e rangée, le roi g6 couvre la 7e. C\'est le mat type de la tour.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le roi au bon endroit',
+        fen: '7k/8/5K2/8/8/8/8/R7 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Kf7', 'Kh7', 'Rh1#'],
+        hints: ['Ton roi doit prendre des cases au roi noir.', 'Rf7 enlève g8, g7 et g6 au roi noir.'],
+        explain: "Rf7 ne laisse que h7 au roi noir. Puis Th1# sur la colonne h. Rg6 suivi de Ta8# marche aussi.",
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '8/8/8/4k3/8/8/8/R3K3 w - - 0 1',
+        goal: 'Mate le roi noir.',
+        win: 'mate',
+        maxMoves: 40,
+        tips: [
+          'Coupe le roi noir avec la tour, puis rapproche ton roi.',
+          'Si le roi noir attaque ta tour, éloigne-la sur la même ligne.',
+          "Pour forcer l'opposition, joue un coup d'attente avec la tour.",
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  /* ================================================================ Ouverture */
+  {
+    id: 'principes',
+    title: "Les principes de l'ouverture",
+    unit: 'Ouverture',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Occuper le centre, développer les pièces, roquer tôt, et punir l\'adversaire qui oublie ces règles.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le centre',
+        body: [
+          'Les quatre cases **e4, d4, e5, d5** sont le centre. Une pièce au centre contrôle plus de cases qu\'une pièce au bord.',
+          'Les pions centraux (e et d) prennent de l\'espace et ouvrent la route aux fous et à la dame.',
+        ],
+        fen: 'start',
+        marks: ['d4', 'e4', 'd5', 'e5'],
+      },
+      {
+        kind: 'text',
+        title: 'Développer, puis roquer',
+        body: [
+          '**Développer**, c\'est sortir les pièces de leur case de départ. Les cavaliers d\'abord, souvent, puis les fous.',
+          'Évite de jouer **deux fois la même pièce** sans raison, et de sortir la **dame** trop tôt : elle se fait chasser avec gain de temps.',
+          '**Roque** tôt : le roi est à l\'abri et la tour rejoint le jeu. Le développement est fini quand les deux tours se voient.',
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'La partie italienne',
+        fen: 'start',
+        intro: 'Une ouverture classique où chaque coup suit les principes.',
+        moves: [
+          { san: 'e4', say: 'Un pion au centre. Il libère le fou f1 et la dame.', arrows: [['e2', 'e4', 'g']] },
+          { san: 'e5', say: 'Les Noirs prennent aussi leur part du centre.' },
+          { san: 'Nf3', say: 'Le cavalier sort vers le centre et attaque e5.', arrows: [['f3', 'e5', 'r']] },
+          { san: 'Nc6', say: 'Développement qui défend e5.' },
+          { san: 'Bc4', say: 'Le fou vise f7, le point faible du camp noir.', arrows: [['c4', 'f7', 'r']] },
+          { san: 'Bc5', say: 'Les Noirs font de même et visent f2.' },
+          { san: 'c3', say: 'Les Blancs préparent d4 pour bâtir un centre à deux pions.', arrows: [['d2', 'd4', 'g']] },
+          { san: 'Nf6', say: 'Le cavalier attaque e4 et prépare le roque.' },
+          { san: 'd4', say: 'La poussée centrale. Les Blancs ouvrent le jeu quand ils sont prêts.' },
+          { san: 'exd4', say: 'Les Noirs prennent.' },
+          { san: 'cxd4', say: 'Le pion c reprend : deux pions blancs au centre.' },
+          { san: 'Bb4+', say: 'Échec du fou. Les Blancs l\'échangent en interposant le fou c1.' },
+          { san: 'Bd2', say: 'Interposition qui développe une pièce de plus.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le meilleur coup de développement',
+        question: 'Après 1.e4 e5 2.Cf3 Cc6, quel coup suit le mieux les principes ?',
+        fen: 'OPEN0:e4 e5 Nf3 Nc6',
+        options: [
+          {
+            text: 'Fc4 ou Fb5',
+            correct: true,
+            why: 'Un fou sort vers le centre et prépare le roque. Fc4 vise f7, Fb5 attaque le défenseur de e5.',
+          },
+          {
+            text: 'Cg5',
+            correct: false,
+            why: 'Le cavalier joue une deuxième fois et n\'attaque rien de défendu insuffisamment : f7 est protégé par le roi. Perte de temps.',
+          },
+          {
+            text: 'h4',
+            correct: false,
+            why: 'Un coup de pion sur le bord ne développe rien et ne touche pas au centre.',
+          },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'La dame trop tôt',
+        question: 'Après 1.e4 e5 2.Dh5, les Noirs doivent défendre e5. Quel coup choisir ?',
+        fen: 'OPEN0:e4 e5 Qh5',
+        arrows: [['h5', 'e5', 'r'], ['h5', 'f7', 'r']],
+        options: [
+          {
+            text: 'Cc6',
+            correct: true,
+            why: 'Le cavalier défend e5 en se développant. La dame blanche devra bientôt reculer devant Cf6.',
+          },
+          {
+            text: 'g6',
+            correct: false,
+            why: 'g6 chasse la dame, mais Dxe5+ prend le pion avec échec et attaque la tour h8.',
+          },
+          {
+            text: 'Cf6',
+            correct: false,
+            why: 'Cf6 attaque la dame mais laisse e5 : Dxe5+ gagne un pion avec échec.',
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Punir un coup de dame maladroit',
+        fen: 'OPEN0:e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6',
+        goal: 'Les Noirs ont bloqué leur roi avec leur propre dame. Mate en un coup.',
+        solution: ['Nd6#'],
+        hints: ['La dame e2 et un cavalier visent le roi e8.', 'Le pion e7 est cloué par la dame e2.'],
+        explain: "Cd6# : le cavalier donne échec, et le pion e7 ne peut pas le prendre car il est cloué par la dame e2. Les cases d7, d8, f8 et e7 sont occupées par des pièces noires. Un mat étouffé dès le 6e coup, puni d'avoir mal développé.",
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le cavalier trop gourmand',
+        fen: 'OPEN0:e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7',
+        goal: 'Le cavalier blanc a joué trois fois pour prendre deux pions. Punis-le.',
+        solution: ['Qxg2'],
+        hints: ['Le roque blanc est encore possible. Plus pour longtemps.', 'La dame peut prendre en g2 et attaquer la tour h1.'],
+        explain: "Dxg2 attaque la tour h1 et menace Dxe4+ puis Cf3#. Les Blancs ont pris deux pions avec le cavalier, pendant que leur roi est resté sans défense. C'est le piège Blackburne Shilling.",
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Au centre avec les pions e et d.',
+          'Cavaliers et fous dehors avant la dame. Une pièce ne joue pas deux fois sans raison.',
+          'Roque avant d\'attaquer. Et quand l\'adversaire oublie ces règles, cherche à le punir tout de suite.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "dev",
-  "title": "Développement et tempo",
-  "unit": "Ouverture",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Un « tempo » est un coup. Gagner un tempo, c'est développer une pièce tout en forçant l'adversaire à réagir.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Un « tempo » est un coup. Gagner un tempo, c'est développer une pièce tout en forçant l'adversaire à réagir.",
-     "Exemple type : la dame adverse sort trop tôt, et vous la chassez en développant vos pièces.",
-     "Ici, après 1.e4 d5 2.exd5 Dxd5, le coup 3.Cc3 attaque la dame : les Noirs doivent perdre un temps."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "start",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "e4",
-      "say": ""
-     },
-     {
-      "san": "d5",
-      "say": "Défense scandinave."
-     },
-     {
-      "san": "exd5",
-      "say": ""
-     },
-     {
-      "san": "Qxd5",
-      "say": "La dame est au centre… mais exposée."
-     },
-     {
-      "san": "Nc3",
-      "say": "Tempo ! Développement avec attaque de la dame.",
-      "arrows": [
-       [
-        "c3",
-        "d5",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Qa5",
-      "say": "La dame recule."
-     },
-     {
-      "san": "d4",
-      "say": "Les Blancs ont deux pièces actives et le centre ; les Noirs ont surtout bougé leur dame."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3",
-    "goal": "Développe une pièce avec gain de temps sur la dame.",
-    "solution": [
-     "Nc3"
+  },
+  {
+    id: 'dev',
+    title: 'Développement et tempo',
+    unit: 'Ouverture',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Gagner des temps en développant avec menace, et exploiter un roi resté au centre.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le tempo',
+        body: [
+          'Un **tempo**, c\'est un coup. Gagner un tempo, c\'est développer une pièce tout en obligeant l\'adversaire à réagir.',
+          'L\'exemple type : une dame sortie tôt se fait attaquer par des pièces qui se développent. Chaque fois qu\'elle fuit, l\'adversaire sort une pièce de plus.',
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'La défense scandinave',
+        fen: 'start',
+        intro: 'Les Noirs reprennent en d5 avec la dame. Regarde comment les Blancs en profitent.',
+        moves: [
+          { san: 'e4', say: 'Ouverture du pion roi.' },
+          { san: 'd5', say: 'Les Noirs attaquent e4 tout de suite.' },
+          { san: 'exd5', say: 'Les Blancs prennent.' },
+          { san: 'Qxd5', say: 'La dame reprend et se retrouve au centre, exposée.' },
+          { san: 'Nc3', say: 'Le cavalier se développe en attaquant la dame : un tempo gagné.', arrows: [['c3', 'd5', 'r']] },
+          { san: 'Qa5', say: 'La dame doit fuir. Elle a joué deux fois, aucune pièce noire n\'est sortie.' },
+          { san: 'd4', say: 'Les Blancs prennent le centre.' },
+          { san: 'Nf6', say: 'Enfin une pièce mineure noire.' },
+          { san: 'Nf3', say: 'Trois pièces actives pour les Blancs. La position noire reste jouable, mais les Blancs ont de l\'avance.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Gagner un tempo',
+        question: 'Après 1.e4 d5 2.exd5 Dxd5, quel coup gagne un tempo ?',
+        fen: 'OPEN0:e4 d5 exd5 Qxd5',
+        options: [
+          {
+            text: 'Cc3',
+            correct: true,
+            why: 'Le cavalier se développe vers le centre et attaque la dame, qui doit rejouer.',
+          },
+          {
+            text: 'Dg4',
+            correct: false,
+            why: 'La dame blanche sort à son tour et n\'attaque rien. Les Noirs développent tranquillement.',
+          },
+          {
+            text: 'c4',
+            correct: false,
+            why: "c4 attaque bien la dame, mais n'engage aucune pièce et affaiblit d4. Cc3 fait la même chose en développant.",
+          },
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'Le roi resté au centre',
+        body: [
+          "Un roi qui n'a pas roqué reste sur la colonne e. Si elle s'ouvre, une tour ou une dame peut le viser.",
+          'Toute pièce noire placée entre ce roi et une tour blanche devient **clouée** : elle ne peut plus bouger sans exposer le roi.',
+        ],
+        fen: '4k3/8/8/8/4q3/8/5PPP/R4K2 w - - 0 1',
+        arrows: [['a1', 'e1', 'g']],
+      },
+      {
+        kind: 'puzzle',
+        title: 'La colonne e',
+        fen: '4k3/8/8/8/4q3/8/5PPP/R4K2 w - - 0 1',
+        goal: 'Le roi noir est resté en e8. Gagne la dame.',
+        solution: ['Re1', 'Kf7', 'Rxe4'],
+        hints: ['La dame et le roi noirs sont sur la même colonne.', 'Une tour en e1 cloue la dame. Ton roi f1 protège la tour.'],
+        explain: 'Te1 cloue la dame contre le roi e8 : elle ne peut bouger que sur la colonne e. Si Dxe1+, Rxe1 reprend. Sinon, Txe4 au coup suivant. Le roi resté au centre coûte la dame.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Copier coûte cher',
+        fen: 'OPEN0:e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 Nf6',
+        goal: 'Les Noirs ont copié les coups blancs. Gagne la dame.',
+        solution: ['Nc6+', 'Be7', 'Nxd8'],
+        hints: ['La dame e2 et le roi e8 sont sur la même colonne.', 'Le cavalier e5 peut bouger en donnant un échec à la découverte.'],
+        explain: 'Cc6+ : échec à la découverte de la dame e2, et le cavalier attaque la dame d8. Les Noirs doivent parer l\'échec, puis Cxd8. Ce piège arrive dans la défense Petrov quand les Noirs jouent 3...Cxe4 au lieu de 3...d6.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Développe avec menace quand c\'est possible : chaque réponse forcée de l\'adversaire est un tempo pour toi.',
+          'Ne laisse pas ton roi au centre quand les colonnes s\'ouvrent.',
+          'Une dame sortie tôt est une cible, pas une arme.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'pieges',
+    title: "Les pièges d'ouverture classiques",
+    unit: 'Ouverture',
+    level: 'Intermédiaire',
+    minutes: 15,
+    summary: 'Connaître les pièges les plus fréquents pour ne pas y tomber et savoir les exploiter.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Pourquoi les étudier',
+        body: [
+          "Un piège d'ouverture repose sur un coup naturel qui perd. Le connaître, c'est éviter une défaite rapide.",
+          'Ils reviennent souvent aux mêmes idées : le point f7 ou f2, un clouage mal évalué, une dame trop gourmande.',
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'Le mat de Légal',
+        fen: 'start',
+        intro: 'Les Blancs semblent perdre leur dame. En fait, ils matent.',
+        moves: [
+          { san: 'e4', say: 'Ouverture du pion roi.' },
+          { san: 'e5', say: 'Réponse classique.' },
+          { san: 'Nf3', say: 'Attaque e5.' },
+          { san: 'd6', say: 'Défense Philidor : e5 est protégé par un pion.' },
+          { san: 'Bc4', say: 'Le fou vise f7.' },
+          { san: 'Bg4', say: 'Le fou noir cloue le cavalier f3 contre la dame.', arrows: [['g4', 'd1', 'r']] },
+          { san: 'Nc3', say: 'Développement.' },
+          { san: 'g6', say: 'Un coup lent. Les Noirs ne voient pas la menace.' },
+          { san: 'Nxe5', say: 'Le cavalier quitte le clouage. Le clouage n\'était que relatif : il protège la dame, pas le roi.', arrows: [['e5', 'f7', 'r']] },
+          { san: 'Bxd1', say: 'Les Noirs prennent la dame. C\'est la faute.' },
+          { san: 'Bxf7+', say: 'Échec du fou, protégé par le cavalier e5.' },
+          { san: 'Ke7', say: 'Seul coup.' },
+          { san: 'Nd5#', say: 'Mat. Trois pièces mineures battent la dame.', marks: ['e7'] },
+        ],
+      },
+      {
+        kind: 'demo',
+        title: "Le piège de l'éléphant",
+        fen: 'OPEN0:d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5',
+        intro: 'Gambit dame refusé. Le cavalier f6 semble cloué contre la dame d8, et d5 paraît gratuit.',
+        moves: [
+          { san: 'Nxd5', say: 'Les Blancs croient gagner un pion grâce au clouage.' },
+          { san: 'Nxd5', say: 'Les Noirs reprennent quand même et donnent leur dame.' },
+          { san: 'Bxd8', say: 'Le fou prend la dame.' },
+          { san: 'Bb4+', say: 'Échec ! La dame blanche doit s\'interposer.', arrows: [['b4', 'e1', 'r']] },
+          { san: 'Qd2', say: 'Seule parade sensée.' },
+          { san: 'Bxd2+', say: 'Le fou prend la dame avec échec.' },
+          { san: 'Kxd2', say: 'Le roi reprend.' },
+          { san: 'Kxd8', say: 'Bilan : les Noirs ont une pièce de plus.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Reconnaître le piège',
+        question: 'Après 1.e4 e5 2.Cf3 Cc6 3.Fc4 Cd4, les Blancs peuvent prendre e5. Est-ce une bonne idée ?',
+        fen: 'OPEN0:e4 e5 Nf3 Nc6 Bc4 Nd4',
+        options: [
+          {
+            text: 'Non : après Cxe5 Dg5, les Noirs attaquent e5 et g2 en même temps.',
+            correct: true,
+            why: "Dg5 attaque le cavalier e5 et le pion g2. Si 5.Cxf7, Dxg2 suivi de Dxe4+ et Cf3# : c'est le piège Blackburne Shilling. 4.Cxd4 ou 4.O-O sont sains.",
+          },
+          {
+            text: 'Oui : un pion gratuit, et Cxf7 menace la dame et la tour.',
+            correct: false,
+            why: 'Le pion n\'est pas gratuit. Dg5 contre-attaque, et la prise en f7 ouvre la route vers le roi blanc.',
+          },
+          {
+            text: 'Oui, à condition de roquer juste après.',
+            correct: false,
+            why: 'Après Cxe5 Dg5, les Blancs n\'ont pas le temps de roquer : g2 et le cavalier sont attaqués.',
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le piège Kieninger',
+        fen: 'OPEN0:d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 a3 Ngxe5 axb4',
+        goal: 'Les Blancs viennent de prendre le fou. Mate en un coup.',
+        solution: ['Nd3#'],
+        hints: ['Le roi blanc est entouré de ses propres pièces.', 'Un cavalier peut donner échec en d3.'],
+        explain: 'Cd3# : le pion e2 ne peut pas prendre, il est cloué par la dame e7. Le roi e1 est entouré de ses propres pièces : dame d1, cavalier d2, pions e2 et f2, fou f1. Un mat étouffé dans le gambit de Budapest.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le gambit Stafford',
+        fen: 'OPEN0:e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Bg5 Nxe4 Bxd8',
+        goal: 'Les Blancs viennent de prendre ta dame. Mate en deux coups.',
+        solution: ['Bxf2+', 'Ke2', 'Bg4#'],
+        hints: ['Le roi blanc est encore en e1.', 'Commence par un échec en f2.'],
+        explain: 'Fxf2+ : le roi ne peut pas prendre, le cavalier e4 protège f2, et d2 lui est aussi interdit. Après Re2, Fg4# : les deux fous et le cavalier couvrent toutes les cases du roi. Prendre la dame a coûté la partie.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le piège de Lasker',
+        fen: 'OPEN0:d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4',
+        goal: 'Contre-gambit Albin. Les Blancs ont pris le fou. Gagne de façon décisive.',
+        solution: ['exf2+', 'Ke2', 'fxg1=N+'],
+        hints: ['Le pion e3 est tout près du camp blanc.', 'Prends en f2 avec échec, puis pense à la promotion.'],
+        explain: 'exf2+ chasse le roi en e2, puis fxg1=C+ ! La sous-promotion en cavalier donne échec, alors qu\'une dame en g1 serait prise par la tour h1. Après Re1, Dh4+ et le roi blanc est sans défense, avec une pièce de moins.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Un clouage relatif (contre la dame) peut être rompu, comme dans le mat de Légal.',
+          'Avant de prendre un pion ou une dame, regarde les échecs de l\'adversaire.',
+          'Méfie-toi des cases f2 et f7 en début de partie.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "fourchette",
-  "title": "La fourchette",
-  "unit": "Tactique",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Une pièce attaque deux cibles à la fois. L'adversaire ne peut en sauver qu'une.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Une pièce attaque deux cibles à la fois. L'adversaire ne peut en sauver qu'une.",
-     "Le cavalier est le roi de la fourchette, car il saute et attaque des cases de couleurs différentes.",
-     "Cherchez les cases d'où votre cavalier toucherait le roi et une pièce lourde."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Nc7+",
-      "say": "Échec ET attaque de la tour a8.",
-      "arrows": [
-       [
-        "c7",
-        "e8",
-        "g"
-       ],
-       [
-        "c7",
-        "a8",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Kd7",
-      "say": "Le roi doit bouger."
-     },
-     {
-      "san": "Nxa8",
-      "say": "La tour tombe."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "2r3k1/5ppp/8/3N4/8/8/5PPP/6K1 w - - 0 1",
-    "goal": "Trouve la fourchette du cavalier.",
-    "solution": [
-     "Ne7+",
-     "Kf8",
-     "Nxc8"
+  },
+  /* ================================================================ Tactique */
+  {
+    id: 'fourchette',
+    title: 'La fourchette',
+    unit: 'Tactique',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Attaquer deux pièces à la fois pour en gagner une.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Une pièce, deux cibles',
+        body: [
+          'Une **fourchette** est une attaque simultanée contre deux pièces adverses. L\'adversaire ne peut en sauver qu\'une.',
+          'Toutes les pièces peuvent faire une fourchette, mais le **cavalier** est le spécialiste : il attaque sans pouvoir être attaqué en retour par la pièce visée.',
+          'La fourchette la plus forte inclut le **roi** : l\'échec oblige à parer, et l\'autre pièce tombe.',
+        ],
+        fen: 'r3k3/8/8/3N4/8/8/5PPP/6K1 w - - 0 1',
+        arrows: [['d5', 'c7', 'g'], ['c7', 'e8', 'r'], ['c7', 'a8', 'r']],
+      },
+      {
+        kind: 'demo',
+        title: 'La fourchette de pion',
+        fen: 'OPEN0:e4 e5 Nf3 Nc6 Bc4 Nf6 Nc3',
+        intro: 'Partie des quatre cavaliers. Les Noirs prennent en e4 et récupèrent la pièce avec une fourchette de pion.',
+        moves: [
+          { san: 'Nxe4', say: 'Le cavalier prend e4. Il semble perdu.' },
+          { san: 'Nxe4', say: 'Les Blancs reprennent.' },
+          { san: 'd5', say: 'Fourchette : le pion d5 attaque le fou c4 et le cavalier e4.', arrows: [['d5', 'c4', 'r'], ['d5', 'e4', 'r']] },
+          { san: 'Bd3', say: 'Le fou se retire en protégeant le cavalier.' },
+          { san: 'dxe4', say: 'Les Noirs prennent quand même le cavalier.' },
+          { san: 'Bxe4', say: 'Matériel égal, et les Noirs ont un bon centre. Le piège ne leur coûte rien.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Qui peut faire fourchette ?',
+        question: 'Le roi noir est en e8, la tour en a8. Sur quelle case un cavalier blanc les attaque-t-il tous les deux ?',
+        fen: 'r3k3/8/8/3N4/8/8/5PPP/6K1 w - - 0 1',
+        options: [
+          { text: 'c7', correct: true, why: 'Un cavalier en c7 attaque e8 et a8. Comme c\'est un échec, la tour tombe au coup suivant.' },
+          { text: 'b6', correct: false, why: 'Un cavalier en b6 attaque a8 et c8, mais pas e8.' },
+          { text: 'f6', correct: false, why: 'Un cavalier en f6 donne échec au roi e8, mais n\'attaque pas a8.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Roi et tour',
+        fen: 'r3k3/8/8/3N4/8/8/5PPP/6K1 w - - 0 1',
+        goal: 'Gagne la tour.',
+        solution: ['Nc7+', 'Kd7', 'Nxa8'],
+        hints: ['Cherche une case qui attaque le roi et la tour.', 'Cc7+ attaque e8 et a8.'],
+        explain: 'Cc7+ donne échec et attaque la tour a8. Le roi doit bouger, puis Cxa8.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Roi et dame',
+        fen: '3q3k/6pp/8/4N3/8/8/5PPP/6K1 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Nf7+', 'Kg8', 'Nxd8'],
+        hints: ['La dame d8 et le roi h8 sont sur la même rangée, assez loin l\'un de l\'autre.', 'Un cavalier en f7 attaque d8 et h8.'],
+        explain: 'Cf7+ fourchette le roi h8 et la dame d8. Après Rg8, Cxd8 gagne la dame.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La tour aussi',
+        fen: '8/b6k/6pp/8/8/2n5/5PPP/3R2K1 w - - 0 1',
+        goal: 'Gagne une pièce.',
+        solution: ['Rd7+', 'Kh8', 'Rxa7'],
+        hints: ['Le roi h7 et le fou a7 sont sur la même rangée.', 'Une tour en d7 donne échec et attaque a7.'],
+        explain: 'Td7+ attaque le roi h7 et le fou a7 le long de la 7e rangée. Après le coup de roi, Txa7. Toutes les pièces peuvent faire fourchette.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Repère les pièces non défendues et le roi : ce sont les cibles idéales.',
+          'Cherche les cases d\'où une seule pièce attaque deux cibles.',
+          'Une fourchette avec échec ne laisse aucun choix à l\'adversaire.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'clouage',
+    title: 'Le clouage',
+    unit: 'Tactique',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Immobiliser une pièce devant une pièce plus précieuse, puis l\'attaquer.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Absolu ou relatif',
+        body: [
+          'Une pièce est **clouée** quand elle ne peut pas bouger sans exposer une pièce plus importante placée derrière elle.',
+          'Le clouage est **absolu** si la pièce derrière est le roi : bouger serait illégal. Il est **relatif** si c\'est une dame ou une tour : bouger est permis, mais coûteux.',
+          'Seuls la dame, la tour et le fou peuvent clouer, car ils agissent sur des lignes.',
+        ],
+        fen: '4k3/1p6/2n4b/1B6/3P4/8/5PPP/6K1 w - - 0 1',
+        arrows: [['b5', 'e8', 'r']],
+        marks: ['c6'],
+      },
+      {
+        kind: 'demo',
+        title: 'Le clouage dans la Nimzo-indienne',
+        fen: 'start',
+        intro: 'Une ouverture entière construite autour d\'un clouage.',
+        moves: [
+          { san: 'd4', say: 'Pion dame.' },
+          { san: 'Nf6', say: 'Le cavalier contrôle e4.' },
+          { san: 'c4', say: 'Les Blancs prennent de l\'espace.' },
+          { san: 'e6', say: 'Libère le fou f8.' },
+          { san: 'Nc3', say: 'Le cavalier prépare e4.' },
+          { san: 'Bb4', say: 'Clouage absolu : le cavalier c3 ne peut pas bouger, il protège le roi e1. Il ne contrôle plus e4 aussi librement.', arrows: [['b4', 'e1', 'r']] },
+          { san: 'Qc2', say: 'La dame protège c3 et e4, pour pouvoir reprendre en c3 sans abîmer les pions.' },
+          { san: 'O-O', say: 'Les Noirs roquent.' },
+          { san: 'a3', say: 'Les Blancs demandent au fou de se décider.' },
+          { san: 'Bxc3+', say: 'Les Noirs donnent la paire de fous mais gagnent du temps.' },
+          { san: 'Qxc3', say: 'La dame reprend. Les Blancs ont la paire de fous, les Noirs une avance de développement.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Peut-il bouger ?',
+        question: 'Le cavalier c6 noir est cloué par le fou b5. Peut-il bouger ?',
+        fen: '4k3/1p6/2n4b/1B6/3P4/8/5PPP/6K1 b - - 0 1',
+        options: [
+          { text: 'Non, jamais tant que le roi reste en e8.', correct: true, why: 'Derrière le cavalier il y a le roi : le clouage est absolu, bouger serait illégal.' },
+          { text: 'Oui, s\'il prend une pièce.', correct: false, why: 'Même une prise est illégale si elle laisse son propre roi en échec.' },
+          { text: 'Oui, mais il perd la dame.', correct: false, why: 'Il n\'y a pas de dame derrière, il y a le roi. Le clouage est absolu.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Clouer la dame',
+        fen: '6k1/8/8/3q4/8/1P6/8/4KB2 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Bc4', 'Qxc4', 'bxc4'],
+        hints: ['La dame d5 et le roi g8 sont sur la même diagonale.', 'Un fou en c4 cloue la dame. Le pion b3 le protège.'],
+        explain: 'Fc4 cloue la dame contre le roi g8. Elle ne peut que prendre le fou, et bxc4 la reprend. Une dame contre un fou.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Attaquer la pièce clouée',
+        fen: '3qk3/8/8/3n4/8/2P5/5PPP/3R2K1 w - - 0 1',
+        goal: 'Gagne le cavalier.',
+        solution: ['c4', 'Qh4', 'cxd5'],
+        hints: ['Le cavalier d5 protège la dame d8 de la tour d1.', 'Attaque le cavalier avec un pion.'],
+        explain: 'Clouage relatif : si le cavalier bouge, Txd8+. Le pion c4 l\'attaque. Les Noirs mettent leur dame à l\'abri, et cxd5 gagne la pièce.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le pion contre la pièce clouée',
+        fen: '4k3/1p6/2n4b/1B6/3P4/8/5PPP/6K1 w - - 0 1',
+        goal: 'Gagne le cavalier.',
+        solution: ['d5', 'Ke7', 'dxc6'],
+        hints: ['Le cavalier c6 ne peut pas bouger.', 'Une pièce clouée s\'attaque avec ce qui coûte le moins : un pion.'],
+        explain: 'd5 attaque le cavalier cloué. Même si le roi se met à l\'abri, dxc6 gagne la pièce. Fxc6+ bxc6 n\'aurait été qu\'un échange.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Roi, dame et tour alignés avec une pièce devant : cherche le clouage.',
+          'Une pièce clouée ne défend plus vraiment. Attaque-la, de préférence avec un pion.',
+          'Un clouage relatif peut être rompu si le gain vaut la perte, comme dans le mat de Légal.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "clouage",
-  "title": "Le clouage",
-  "unit": "Tactique",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Une pièce ne peut pas bouger car elle protège une pièce plus importante derrière elle.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Une pièce ne peut pas bouger car elle protège une pièce plus importante derrière elle.",
-     "Clouage absolu : derrière, il y a le roi. La pièce clouée n'a légalement pas le droit de bouger.",
-     "Exploitez un clouage en attaquant la pièce clouée une deuxième fois, par exemple avec un pion."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Bb5",
-      "say": "Le fou cloue… pas encore : d7 est libre. Mais si le pion d7 bouge, c6 sera cloué au roi.",
-      "arrows": [
-       [
-        "b5",
-        "e8",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "d6",
-      "say": "Maintenant c6 est cloué : il ne peut plus bouger."
-     },
-     {
-      "san": "d4",
-      "say": "Les Blancs attaquent le centre pendant que le cavalier est paralysé."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1",
-    "goal": "Le cavalier c6 est cloué : attaque-le avec un pion, il ne peut pas fuir.",
-    "solution": [
-     "d5",
-     "Kd7",
-     "dxc6+"
+  },
+  {
+    id: 'enfilade',
+    title: "L'enfilade",
+    unit: 'Tactique',
+    level: 'Intermédiaire',
+    minutes: 10,
+    summary: 'Attaquer une pièce de valeur qui doit s\'écarter et découvrir celle qui est derrière.',
+    steps: [
+      {
+        kind: 'text',
+        title: "Le clouage à l'envers",
+        body: [
+          "Dans une **enfilade**, la pièce la plus précieuse est **devant**. Elle doit s'écarter, et celle qui est derrière tombe.",
+          "C'est souvent le roi qui est devant : l'échec l'oblige à bouger.",
+          'Comme le clouage, l\'enfilade se fait avec une dame, une tour ou un fou.',
+        ],
+        fen: '4k2r/8/8/8/8/8/5PPP/R5K1 w - - 0 1',
+        arrows: [['a1', 'a8', 'g'], ['a8', 'h8', 'r']],
+      },
+      {
+        kind: 'demo',
+        title: 'La dame en enfilade',
+        fen: '8/8/7Q/4k3/8/8/7K/q7 w - - 0 1',
+        intro: 'Le roi e5 et la dame a1 sont sur la grande diagonale.',
+        moves: [
+          { san: 'Qg7+', say: 'Échec sur la diagonale. Derrière le roi : la dame a1.', arrows: [['g7', 'a1', 'r']] },
+          { san: 'Ke4', say: 'Le roi doit quitter la diagonale.' },
+          { san: 'Qxa1', say: 'La diagonale est libre : la dame noire tombe.', marks: ['a1'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Clouage ou enfilade ?',
+        question: 'Une tour blanche attaque un roi noir, avec une tour noire derrière lui sur la même ligne. Comment appelle-t-on ce motif ?',
+        options: [
+          { text: 'Une enfilade', correct: true, why: 'La pièce de devant (le roi) vaut plus que celle de derrière. Il doit s\'écarter, la tour tombe.' },
+          { text: 'Un clouage', correct: false, why: 'Dans un clouage, la pièce la moins précieuse est devant et ne peut pas bouger.' },
+          { text: 'Une fourchette', correct: false, why: 'Une fourchette attaque deux pièces dans deux directions différentes.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Sur la 8e rangée',
+        fen: '4k2r/8/8/2n5/8/8/5PPP/R5K1 w - - 0 1',
+        goal: 'Gagne la tour.',
+        solution: ['Ra8+', 'Kd7', 'Rxh8'],
+        hints: ['Le roi et la tour noirs sont sur la même rangée.', 'Donne échec sur la 8e rangée.'],
+        explain: 'Ta8+ : le roi doit quitter la 8e rangée, puis Txh8. Le cavalier ne peut pas s\'interposer.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La diagonale',
+        fen: '6q1/8/4k3/8/8/8/5PP1/3BK3 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Bb3+', 'Ke7', 'Bxg8'],
+        hints: ['Le roi e6 et la dame g8 sont sur la diagonale a2-g8.', 'Le fou peut donner échec depuis b3.'],
+        explain: 'Fb3+ donne échec au roi e6. Il s\'écarte, et le fou prend la dame g8.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Sur la rangée',
+        fen: '8/8/8/8/2k3q1/8/5PPP/R5K1 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Ra4+', 'Kd5', 'Rxg4'],
+        hints: ['Le roi c4 et la dame g4 sont sur la 4e rangée.', 'Ta4+ : la dame ne peut pas prendre, le roi est entre les deux.'],
+        explain: 'Ta4+ donne échec sur la 4e rangée. Même si le roi attaque la tour, il doit d\'abord sortir de la rangée, puis Txg4.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Roi et dame, ou roi et tour, alignés : cherche l\'échec qui les enfile.',
+          'Garde tes pièces importantes hors des lignes de ton roi quand l\'adversaire a des pièces à longue portée.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'decouverte',
+    title: 'Attaque à la découverte et double échec',
+    unit: 'Tactique',
+    level: 'Intermédiaire',
+    minutes: 14,
+    summary: 'Bouger une pièce pour démasquer une autre, et créer deux menaces d\'un coup.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Démasquer',
+        body: [
+          'Une **attaque à la découverte** : une pièce bouge et libère la ligne d\'une dame, d\'une tour ou d\'un fou placé derrière elle.',
+          'Deux pièces menacent en même temps : celle qui a bougé et celle qui est démasquée.',
+          "Quand la pièce démasquée donne échec, c'est un **échec à la découverte**. Quand les deux donnent échec, c'est un **double échec** : seul le roi peut bouger.",
+        ],
+        fen: '4q1k1/5pp1/7p/8/4B3/8/5PPP/4R1K1 w - - 0 1',
+        arrows: [['e1', 'e8', 'r'], ['e4', 'h7', 'g']],
+      },
+      {
+        kind: 'demo',
+        title: 'Réti contre Tartakower, Vienne 1910',
+        fen: 'GAME:reti:16',
+        intro: 'Le roi noir est en e8, la tour blanche en d1. Les Blancs sacrifient leur dame.',
+        moves: [
+          { san: 'Qd8+', say: 'Sacrifice : la dame donne échec, le roi doit la prendre.', arrows: [['d1', 'd8', 'b']] },
+          { san: 'Kxd8', say: 'Le roi est maintenant sur la colonne de la tour d1.' },
+          { san: 'Bg5+', say: 'Double échec : le fou g5 et la tour d1 attaquent le roi. Impossible de parer les deux : il faut bouger le roi.', arrows: [['g5', 'd8', 'r'], ['d1', 'd8', 'r']] },
+          { san: 'Kc7', say: 'Seule case.' },
+          { san: 'Bd8#', say: 'Mat. Le fou d8 est protégé par la tour, le roi c7 n\'a plus de case.', marks: ['c7'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Parer un double échec',
+        question: 'Ton roi subit un double échec. Comment peux-tu parer ?',
+        options: [
+          { text: 'Seulement en déplaçant le roi.', correct: true, why: 'Une prise ou une interposition ne règle qu\'un des deux échecs. Le roi doit bouger.' },
+          { text: 'En prenant la pièce qui a bougé.', correct: false, why: 'L\'autre pièce donne toujours échec : le coup est illégal.' },
+          { text: 'En interposant une pièce.', correct: false, why: 'Une interposition ne bloque qu\'une ligne sur deux.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le fou se sacrifie',
+        fen: '4q1k1/5pp1/7p/8/4B3/8/5PPP/4R1K1 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Bh7+', 'Kf8', 'Rxe8+'],
+        hints: ['Le fou e4 bloque la tour e1.', 'Fais bouger le fou avec échec.'],
+        explain: 'Fh7+ donne échec et démasque la tour e1 sur la dame e8. Le roi pare l\'échec, et Txe8+ gagne la dame.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La colonne d',
+        fen: '3q2k1/5ppp/1n6/8/8/3B4/5PPP/3Q2K1 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Bxh7+', 'Kxh7', 'Qxd8'],
+        hints: ['Les deux dames sont sur la colonne d. Une pièce blanche les sépare.', 'Le fou peut prendre avec échec.'],
+        explain: 'Fxh7+ libère la colonne d avec échec. Le roi doit répondre, et Dxd8 gagne la dame.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Double échec',
+        fen: '3q4/4k3/8/4N3/8/8/5PPP/4R1K1 w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Nc6+', 'Kf6', 'Nxd8'],
+        hints: ['Le cavalier e5 bloque la tour e1 face au roi e7.', 'Cherche le coup de cavalier qui donne échec et attaque la dame.'],
+        explain: 'Cc6+ est un double échec : le cavalier et la tour e1 attaquent le roi. Il doit bouger, et Cxd8 prend la dame.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Une pièce devant une tour, une dame ou un fou est une arme chargée.',
+          "La pièce qui bouge peut aller n'importe où : choisis la case où elle menace aussi.",
+          'Le double échec est le coup le plus forçant des échecs.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "enfilade",
-  "title": "L'enfilade",
-  "unit": "Tactique",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "C'est un clouage à l'envers : la pièce de valeur est devant. Elle doit s'écarter et découvre celle qui est derrière.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "C'est un clouage à l'envers : la pièce de valeur est devant. Elle doit s'écarter et découvre celle qui est derrière.",
-     "Les pièces à longue portée (fou, tour, dame) créent des enfilades.",
-     "Le cas typique : échec au roi, le roi bouge, la dame derrière est perdue."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "8/8/B7/3k4/8/2K5/8/7q w - - 0 1",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Bb7+",
-      "say": "Échec sur la diagonale… et la dame est derrière le roi.",
-      "arrows": [
-       [
-        "b7",
-        "h1",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Kd6",
-      "say": "Le roi s'écarte."
-     },
-     {
-      "san": "Bxh1",
-      "say": "La dame tombe."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "8/8/8/q2k4/8/8/8/6KR w - - 0 1",
-    "goal": "Trouve l'enfilade : le roi et la dame noirs sont sur la même rangée.",
-    "solution": [
-     "Rh5+",
-     "Kd6",
-     "Rxa5"
+  },
+  {
+    id: 'deviation',
+    title: 'Déviation et attraction',
+    unit: 'Tactique',
+    level: 'Intermédiaire',
+    minutes: 14,
+    summary: 'Éloigner un défenseur de son poste, ou attirer une pièce sur une case fatale.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Deux idées voisines',
+        body: [
+          'La **déviation** force une pièce à quitter son poste de défense, souvent par un sacrifice qu\'elle est obligée de prendre.',
+          "L'**attraction** force une pièce, souvent le roi, à venir sur une case où elle sera victime d'une fourchette, d'un échec ou d'un mat.",
+          'Dans les deux cas, on donne du matériel pour gagner plus.',
+        ],
+      },
+      {
+        kind: 'demo',
+        title: "La partie de l'Opéra, Paris 1858",
+        fen: 'GAME:opera:28',
+        intro: 'Morphy a déjà sacrifié beaucoup. Il finit par une déviation.',
+        moves: [
+          { san: 'Bxd7+', say: 'Le fou prend avec échec. Le cavalier f6 doit reprendre.' },
+          { san: 'Nxd7', say: 'Le cavalier quitte f6 pour d7.' },
+          { san: 'Qb8+', say: "Sacrifice de dame : le cavalier d7 est le seul défenseur de b8. On le dévie de d7.", arrows: [['b3', 'b8', 'r']] },
+          { san: 'Nxb8', say: 'Le cavalier prend et abandonne la défense de d8.' },
+          { san: 'Rd8#', say: 'Mat. La tour d8 est protégée par le fou g5.', marks: ['e8'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Reconnaître le motif',
+        question: 'Tu sacrifies ta tour en h8 pour que le roi la prenne, puis ton cavalier donne une fourchette sur h8. Comment s\'appelle le sacrifice ?',
+        options: [
+          { text: 'Une attraction', correct: true, why: 'Le roi est attiré sur h8, la case où la fourchette le frappe.' },
+          { text: 'Une déviation', correct: false, why: 'La déviation éloigne un défenseur. Ici on attire le roi vers une case précise.' },
+          { text: 'Un clouage', correct: false, why: 'Aucune pièce n\'est immobilisée devant une autre.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Dévier le gardien',
+        fen: '1r4k1/1P3ppp/8/8/8/8/5PPP/2R3K1 w - - 0 1',
+        goal: 'Promeus ton pion.',
+        solution: ['Rc8+', 'Rxc8', 'bxc8=Q#'],
+        hints: ['La tour b8 bloque le pion.', 'Attaque la tour b8 depuis c8, avec échec.'],
+        explain: 'Tc8+ ! La tour noire doit prendre (le roi n\'a pas de case), ce qui la dévie de b8. bxc8=D est mat.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Attirer le roi',
+        fen: '3q2k1/5pp1/8/6N1/8/8/5PP1/6KR w - - 0 1',
+        goal: 'Gagne la dame.',
+        solution: ['Rh8+', 'Kxh8', 'Nxf7+', 'Kg8', 'Nxd8'],
+        hints: ['Le cavalier g5 vise f7. Une fourchette serait parfaite si le roi était en h8.', 'Th8+ attire le roi sur h8.'],
+        explain: 'Th8+ Rxh8 attire le roi sur h8. Puis Cxf7+ fourchette le roi et la dame d8. Une tour donnée, une dame gagnée.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Sacrifice en h7',
+        fen: '5r1k/6pp/8/5P1Q/2B5/5R2/6PP/6K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Qxh7+', 'Kxh7', 'Rh3#'],
+        hints: ['La colonne h mène au roi. Le fou c4 couvre g8.', 'Sacrifie la dame en h7.'],
+        explain: 'Dxh7+ attire le roi en h7. Th3# : la tour donne échec sur la colonne h, le fou couvre g8 et le pion f5 couvre g6.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Demande-toi quelle pièce adverse tient la position. Peux-tu la forcer à bouger ?',
+          'Un échec ou une prise obligatoire est le meilleur moyen de dévier ou d\'attirer.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'elimination',
+    title: 'Élimination du défenseur et surcharge',
+    unit: 'Tactique',
+    level: 'Intermédiaire',
+    minutes: 14,
+    summary: 'Supprimer la pièce qui défend, ou exploiter celle qui défend trop de choses.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Qui défend quoi ?',
+        body: [
+          "**Éliminer le défenseur** : on prend (ou on échange) la pièce qui protège une case ou une pièce clé. Ce qu'elle protégeait tombe ensuite.",
+          'La **surcharge** : une pièce défend deux choses à la fois. Si on attaque l\'une, elle ne peut plus tenir l\'autre.',
+        ],
+        fen: 'r4rk1/ppq2ppp/3p1n2/6B1/8/3B3Q/PPP2PPP/R5K1 w - - 0 1',
+        arrows: [['d3', 'h7', 'r'], ['h3', 'h7', 'r'], ['f6', 'h7', 'g']],
+      },
+      {
+        kind: 'demo',
+        title: 'Le cavalier f6 disparaît',
+        fen: 'r4rk1/ppq2ppp/3p1n2/6B1/8/3B3Q/PPP2PPP/R5K1 w - - 0 1',
+        intro: 'La dame h3 et le fou d3 visent h7. Seul le cavalier f6 le défend.',
+        moves: [
+          { san: 'Bxf6', say: 'Le fou élimine le défenseur de h7.', arrows: [['h3', 'h7', 'r']] },
+          { san: 'gxf6', say: 'Si les Noirs reprennent...' },
+          { san: 'Qxh7#', say: '...h7 n\'est plus défendu. Mat : la dame est protégée par le fou d3.', marks: ['h7'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le défenseur surchargé',
+        question: 'Une dame noire défend à la fois une tour et une case de mat. Que faut-il faire ?',
+        options: [
+          { text: 'Attaquer l\'une des deux tâches pour que la dame lâche l\'autre.', correct: true, why: 'C\'est la surcharge : la dame ne peut pas tout faire en même temps.' },
+          { text: 'Échanger les dames.', correct: false, why: 'Sans dame noire, plus de surcharge à exploiter : on rend le service à l\'adversaire.' },
+          { text: 'Attendre que la dame se déplace.', correct: false, why: 'L\'adversaire ne bougera pas une pièce aussi utile. Il faut forcer.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Prendre le gardien',
+        fen: '6k1/pp3ppp/2n1b3/1B6/8/8/5PPP/3R2K1 w - - 0 1',
+        goal: 'Gagne une pièce.',
+        solution: ['Bxc6', 'Kf8', 'Bxb7'],
+        hints: ['Le cavalier c6 surveille d8.', 'Si le cavalier disparaît, Td8 est mat.'],
+        explain: 'Fxc6 élimine le gardien de d8. Si bxc6, Td8#. Les Noirs ne peuvent donc pas reprendre, et les Blancs gagnent une pièce.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le cavalier défenseur',
+        fen: '3q1rk1/4bppp/5n2/3N4/8/3B3Q/5PPP/6K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Nxf6+', 'gxf6', 'Qxh7#'],
+        hints: ['Le cavalier f6 est le seul défenseur de h7.', 'Prends-le avec échec.'],
+        explain: 'Cxf6+ supprime le défenseur de h7 avec échec. Que les Noirs reprennent avec le fou ou le pion, Dxh7# suit.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La dame surchargée',
+        fen: '5qk1/5p1p/5PpQ/8/8/8/5PPP/4R1K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Re8', 'Qxe8', 'Qg7#'],
+        hints: ['La dame f8 défend g7, la case du mat.', 'Attaque-la avec la tour : elle est clouée sur la 8e rangée.'],
+        explain: 'Te8 attaque la dame f8, clouée contre le roi. Si Dxe8, elle abandonne g7 et Dg7# suit. Sinon, Dxf8+ ou Dg7# gagnent aussi.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Pour chaque pièce adverse, demande-toi ce qu\'elle défend.',
+          'Si elle défend une seule chose importante, élimine-la. Si elle en défend deux, attaque l\'une des deux.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "decouverte",
-  "title": "Attaque à la découverte et double échec",
-  "unit": "Tactique",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Une pièce bouge et démasque une attaque d'une autre pièce derrière elle. La pièce qui bouge peut elle-même attaquer quelque chose : deux menaces en un coup.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Une pièce bouge et démasque une attaque d'une autre pièce derrière elle. La pièce qui bouge peut elle-même attaquer quelque chose : deux menaces en un coup.",
-     "Le double échec est la version la plus violente : le roi est attaqué deux fois, il ne peut que fuir.",
-     "La partie Réti-Tartakower (1910) se termine par un double échec suivi d'un mat."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "GAME:reti:18",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Bg5+",
-      "say": "Double échec : le fou g5 et la tour d1 attaquent le roi.",
-      "arrows": [
-       [
-        "g5",
-        "d8",
-        "g"
-       ],
-       [
-        "d1",
-        "d8",
-        "g"
-       ]
-      ]
-     },
-     {
-      "san": "Kc7",
-      "say": ""
-     },
-     {
-      "san": "Bd8#",
-      "say": "Mat. Réti-Tartakower, Vienne 1910."
-     }
-    ]
-   },
-   {
-    "kind": "puzzle",
-    "title": "À toi",
-    "fen": "4k3/8/8/8/8/8/4B3/q3R1K1 w - - 0 1",
-    "goal": "Un seul coup de fou fait un double échec, ce qui interdit …Dxe1. Puis la dame tombe.",
-    "solution": [
-     "Bb5+",
-     "Kd8",
-     "Rxa1"
+  },
+  {
+    id: 'couloir',
+    title: 'Mat du couloir et sécurité du roi',
+    unit: 'Tactique',
+    level: 'Intermédiaire',
+    minutes: 12,
+    summary: 'Mater un roi enfermé derrière ses pions, et éviter que cela t\'arrive.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le couloir',
+        body: [
+          'Après le roque, le roi reste souvent derrière trois pions intacts. Ils le protègent, mais l\'enferment aussi.',
+          'Si une tour ou une dame arrive sur la **dernière rangée** et qu\'aucune pièce ne peut s\'interposer ou la prendre, c\'est le **mat du couloir**.',
+        ],
+        fen: '3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1',
+        arrows: [['d8', 'g8', 'r']],
+      },
+      {
+        kind: 'text',
+        title: 'La case de fuite',
+        body: [
+          'Le remède : pousser un pion devant le roi, souvent **h3** (ou **h6**), pour lui ouvrir une **case de fuite**.',
+          'On le fait au calme, quand rien ne presse. Ce coup coûte un tempo mais retire toute une famille de combinaisons à l\'adversaire.',
+        ],
+        fen: '6k1/5pp1/7p/8/8/7P/5PP1/6K1 w - - 0 1',
+        marks: ['h7', 'h2'],
+      },
+      {
+        kind: 'demo',
+        title: 'La dame dévie la défense',
+        fen: '2q1r1k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1',
+        intro: 'La tour e8 est défendue par la dame c8. Les Blancs ont deux pièces sur la colonne e.',
+        moves: [
+          { san: 'Qxe8+', say: 'La dame prend la tour avec échec.', arrows: [['e1', 'e8', 'r']] },
+          { san: 'Qxe8', say: 'La dame noire reprend : elle quitte la défense de la rangée.' },
+          { san: 'Rxe8#', say: 'Mat du couloir. Les pions f7, g7, h7 enferment le roi.', marks: ['g8'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le bon réflexe',
+        question: 'Tes pions f2, g2, h2 sont intacts, ton roi en g1, et l\'adversaire double ses tours sur la colonne e. Que joues-tu au calme ?',
+        options: [
+          { text: 'h3, pour donner une case de fuite au roi.', correct: true, why: 'Le roi pourra aller en h2 : un échec sur la 1re rangée ne sera plus mortel.' },
+          { text: 'f3, pour attaquer.', correct: false, why: 'f3 affaiblit la diagonale a7-g1 et la case e3. h3 est plus sûr.' },
+          { text: 'Rien : trois pions devant le roi, c\'est l\'idéal.', correct: false, why: 'Ils protègent contre les attaques directes, mais rendent possible le mat du couloir.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le couloir blanc',
+        fen: '6k1/5ppp/8/8/8/8/r4PPP/6K1 b - - 0 1',
+        goal: 'Les Noirs jouent. Mate en un coup.',
+        solution: ['Ra1#'],
+        hints: ['Le roi blanc n\'a pas de case de fuite.', 'La 1re rangée est vide.'],
+        explain: 'Ta1# : la tour donne échec sur la 1re rangée, les pions f2, g2, h2 enferment le roi g1.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Les tours doublées',
+        fen: '2r3k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Re8+', 'Rxe8', 'Rxe8#'],
+        hints: ['Deux tours contre une sur la colonne e.', 'Donne échec en e8.'],
+        explain: 'Te8+ Txe8 Txe8# : la deuxième tour arrive sur la 8e rangée. Une seule pièce noire ne peut pas arrêter deux tours doublées.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La dame en appât',
+        fen: '3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1',
+        goal: 'Gagne de façon décisive.',
+        solution: ['Qb8'],
+        hints: ['La tour d8 est le seul gardien de la 8e rangée.', 'Attaque la tour d8 avec la dame, depuis la 8e rangée.'],
+        explain: "Db8 ! Si Txb8, Te8#. Si les Noirs ne prennent pas, Dxd8+ gagne la tour. Ce coup fonctionne parce que le roi noir n'a pas de case de fuite.",
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Roi derrière trois pions et rangée du fond mal gardée : cherche le mat du couloir.',
+          'Pour toi : une case de fuite (h3 ou g3) au bon moment évite bien des drames.',
+        ],
+      },
     ],
-    "accept": [
-     "Bh5+"
+  },
+  /* ================================================================ Stratégie */
+  {
+    id: 'pions',
+    title: 'Structure de pions',
+    unit: 'Stratégie',
+    level: 'Intermédiaire',
+    minutes: 14,
+    summary: 'Reconnaître les pions isolés, doublés et passés, et savoir quoi en faire.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le pion isolé',
+        body: [
+          "Un pion **isolé** n'a plus de pion ami sur les colonnes voisines. Aucun pion ne peut le défendre.",
+          "La case devant lui est un bon **avant-poste** pour l'adversaire : aucun pion ne pourra en chasser la pièce qui s'y installe.",
+          'En compensation, il donne souvent de l\'espace et des colonnes semi-ouvertes pour les tours.',
+        ],
+        fen: '4k3/pp3ppp/8/3p4/8/8/PP3PPP/4K3 w - - 0 1',
+        marks: ['d5', 'd4'],
+      },
+      {
+        kind: 'text',
+        title: 'Les pions doublés',
+        body: [
+          'Deux pions **doublés** sont sur la même colonne. Ils se gênent pour avancer et ne se protègent pas l\'un l\'autre.',
+          'Ce n\'est pas toujours grave : l\'échange qui les crée ouvre souvent une colonne pour une tour.',
+        ],
+        fen: '4k3/pp3ppp/2p5/2p5/8/8/PP3PPP/4K3 w - - 0 1',
+        marks: ['c6', 'c5'],
+      },
+      {
+        kind: 'text',
+        title: 'Le pion passé',
+        body: [
+          "Un pion **passé** n'a plus aucun pion adverse devant lui, ni sur les colonnes voisines. Rien d'autre qu'une pièce ne peut l'arrêter.",
+          'Règle de base : **un pion passé doit avancer**. Plus il avance, plus il immobilise de pièces adverses.',
+          "Un pion passé **éloigné**, loin des autres pions, est un atout en finale : il attire le roi adverse d'un côté pendant que ton roi agit de l'autre.",
+        ],
+        fen: '8/8/4k1pp/8/P3K3/6PP/8/8 w - - 0 1',
+        marks: ['a4'],
+      },
+      {
+        kind: 'demo',
+        title: 'Le pion passé éloigné',
+        fen: '8/8/4k1pp/8/P3K3/6PP/8/8 w - - 0 1',
+        intro: 'Matériel égal, mais les Blancs ont un pion passé sur la colonne a.',
+        moves: [
+          { san: 'a5', say: 'Le pion avance. Le roi noir doit aller le chercher.', arrows: [['a5', 'a8', 'g']] },
+          { san: 'Kd6', say: 'Le roi noir se met en route.' },
+          { san: 'a6', say: 'Encore un pas.' },
+          { san: 'Kc6', say: 'Le roi noir entre dans le carré du pion.' },
+          { san: 'a7', say: 'Le pion se sacrifie, mais il a éloigné le roi noir.' },
+          { san: 'Kb7', say: 'Le roi noir va prendre le pion.' },
+          { san: 'Ke5', say: 'Pendant ce temps, le roi blanc file vers les pions noirs.', arrows: [['e5', 'g6', 'g']] },
+          { san: 'Kxa7', say: 'Le pion a est pris, mais le roi noir est loin.' },
+          { san: 'Kf6', say: 'Le roi blanc attaque g6.' },
+          { san: 'g5', say: 'Les Noirs tentent de sauver leurs pions.' },
+          { san: 'Kg6', say: 'Le roi blanc mange h6 au coup suivant et ses deux pions iront à dame.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Quel pion est passé ?',
+        question: 'Blancs : a2, b2, e4. Noirs : a7, b7, d6. Quel pion est passé ?',
+        options: [
+          { text: 'Aucun', correct: true, why: 'Le pion e4 a le pion d6 sur une colonne voisine, et d6 a e4 en face. Les pions a et b se bloquent mutuellement.' },
+          { text: 'Le pion e4', correct: false, why: 'Le pion d6 contrôle e5 : e4 peut encore être arrêté par un pion.' },
+          { text: 'Le pion d6', correct: false, why: 'Le pion e4 contrôle d5 : d6 n\'est pas passé.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le pion sur la 7e',
+        fen: '3r2k1/3P1ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Re8+', 'Rxe8', 'dxe8=Q#'],
+        hints: ['La tour d8 bloque le pion. Dévie-la.', 'Te8+ : la tour noire doit prendre.'],
+        explain: 'Te8+ force Txe8, puis dxe8=D# : le pion passé se promeut avec mat du couloir.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La percée',
+        fen: '8/ppp3k1/8/PPP5/8/8/6K1/8 w - - 0 1',
+        goal: 'Crée un pion passé qui ira à dame.',
+        solution: ['b6', 'cxb6', 'a6', 'bxa6', 'c6'],
+        hints: ['Trois pions contre trois, les rois sont loin.', 'Sacrifie le pion du milieu : b6.'],
+        explain: 'b6 ! Si cxb6, a6 ! bxa6 c6 et le pion c file à dame. Si axb6, c6 ! bxc6 a6. Les rois sont trop loin pour intervenir.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Pion isolé : bloque-le, puis attaque-le. Le tien : utilise l\'activité qu\'il donne.',
+          'Pion passé : pousse-le, soutiens-le avec le roi ou une tour placée derrière lui.',
+          'Majorité de pions sur une aile : elle peut créer un pion passé.',
+        ],
+      },
     ],
-    "hints": [
-     "Regarde toutes les prises et tous les échecs."
+  },
+  {
+    id: 'mineures',
+    title: 'Bons et mauvais fous, avant-postes',
+    unit: 'Stratégie',
+    level: 'Avancé',
+    minutes: 14,
+    summary: 'Juger un fou d\'après ses pions, et installer un cavalier sur une case imprenable.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Le mauvais fou',
+        body: [
+          'Un fou est **mauvais** quand ses propres pions sont fixés sur des cases de sa couleur : ils lui bouchent les diagonales.',
+          'Ici, les pions blancs a4, b5, c4, d5, e4 sont tous sur cases blanches, comme le fou d3. Il ne fait que les défendre.',
+          'Un **bon** fou agit sur les cases que ses pions ne couvrent pas.',
+        ],
+        fen: '4k3/8/1p1p4/pPpPp3/P1P1P3/3B4/8/4K3 w - - 0 1',
+        marks: ['d3'],
+      },
+      {
+        kind: 'text',
+        title: "L'avant-poste",
+        body: [
+          "Un **avant-poste** est une case dans le camp adverse qu'aucun pion adverse ne peut attaquer.",
+          'Un cavalier y est idéal : il est protégé par un pion et ne peut être chassé que par une pièce qu\'on échangera volontiers.',
+          'Ici, d5 est un avant-poste : les Noirs n\'ont plus de pion c ni e pour le chasser.',
+        ],
+        fen: 'r4rk1/pp3ppp/3p4/2pN4/2P1P3/8/PP3PPP/R4RK1 w - - 0 1',
+        marks: ['d5'],
+      },
+      {
+        kind: 'demo',
+        title: 'Le cavalier cherche sa case',
+        fen: 'r4rk1/pp3ppp/3p1b2/2p5/2P1P3/5N2/PP3PPP/R4RK1 w - - 0 1',
+        intro: 'La case d5 est un avant-poste. Le cavalier f3 met trois coups pour l\'atteindre.',
+        moves: [
+          { san: 'Nd2', say: 'Le cavalier recule pour mieux repartir.', arrows: [['d2', 'f1', 'b']] },
+          { san: 'Be5', say: 'Les Noirs placent leur fou au centre.' },
+          { san: 'Nf1', say: 'Direction e3.' },
+          { san: 'Rfe8', say: 'Les Noirs n\'ont pas de moyen de défendre d5 avec un pion.' },
+          { san: 'Ne3', say: 'Le cavalier vise d5 et f5.', arrows: [['e3', 'd5', 'g']] },
+          { san: 'g6', say: 'Les Noirs prennent f5 au cavalier.' },
+          { san: 'Nd5', say: 'Installé. Protégé par les pions c4 et e4, il ne pourra jamais être chassé par un pion.', marks: ['d5'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Quel fou est bon ?',
+        question: 'Tes pions sont fixés sur d4 et e5, deux cases noires. Lequel de tes fous est le bon fou ?',
+        options: [
+          { text: 'Celui des cases blanches', correct: true, why: 'Tes pions occupent les cases noires. Le fou des cases blanches a les diagonales libres.' },
+          { text: 'Celui des cases noires', correct: false, why: 'Il est gêné par ses pions d4 et e5 : c\'est le mauvais fou.' },
+          { text: 'Les deux se valent', correct: false, why: 'La couleur des pions fixés change tout : un seul fou a des diagonales ouvertes.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le cavalier de l\'avant-poste',
+        fen: '2r3k1/5ppp/3p4/3N4/4P3/8/5PPP/6K1 w - - 0 1',
+        goal: 'Gagne du matériel.',
+        solution: ['Ne7+', 'Kf8', 'Nxc8'],
+        hints: ['Depuis d5, le cavalier atteint e7.', 'Ce7+ attaque g8 et c8.'],
+        explain: "Ce7+ fourchette le roi g8 et la tour c8. Un cavalier sur un avant-poste touche des cases profondes dans le camp adverse.",
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le saut en e6',
+        fen: '3q1rk1/pp4pp/2p5/6N1/8/8/PP2QPPP/6K1 w - - 0 1',
+        goal: 'Gagne du matériel.',
+        solution: ['Ne6', 'Qd7', 'Nxf8'],
+        hints: ['La case e6 ne peut pas être attaquée par un pion noir.', 'De e6, le cavalier attaque d8 et f8.'],
+        explain: 'Ce6 attaque la dame d8 et la tour f8. Aucun pion noir ne peut chasser le cavalier. La dame s\'en va, et Cxf8 gagne la qualité.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Place tes pions sur la couleur opposée à celle de ton fou, ou échange ton mauvais fou.',
+          'Repère les trous dans la chaîne de pions adverse : ce sont des maisons pour tes cavaliers.',
+        ],
+      },
     ],
-    "explain": "Bien joué."
-   }
-  ]
- },
- {
-  "id": "kq",
-  "title": "Mater avec Dame + Roi",
-  "unit": "Finales",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Méthode : la dame se place à un saut de cavalier du roi adverse pour le réduire, case par case, vers un bord.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Méthode : la dame se place à un saut de cavalier du roi adverse pour le réduire, case par case, vers un bord.",
-     "Attention au pat ! Si le roi adverse n'a plus aucun coup et n'est pas en échec, c'est nul.",
-     "Quand le roi est au bord, rapprochez votre roi, puis donnez le mat avec la dame protégée."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Qd3",
-      "say": "La dame coupe la colonne d et la 3e rangée : le roi noir est dans une boîte."
-     },
-     {
-      "san": "Kf4",
-      "say": ""
-     },
-     {
-      "san": "Qe2",
-      "say": "À un saut de cavalier du roi : la boîte rétrécit."
-     },
-     {
-      "san": "Kg3",
-      "say": ""
-     },
-     {
-      "san": "Qe4",
-      "say": "On serre encore."
-     },
-     {
-      "san": "Kh3",
-      "say": ""
-     },
-     {
-      "san": "Qf4",
-      "say": "Le roi est coincé sur les colonnes g et h. Attention au pat : laisse-lui toujours au moins un coup."
-     },
-     {
-      "san": "Kg2",
-      "say": ""
-     },
-     {
-      "san": "Qg4+",
-      "say": "La dame suit le roi, toujours à un saut de cavalier."
-     },
-     {
-      "san": "Kh2",
-      "say": ""
-     },
-     {
-      "san": "Kf2",
-      "say": "Le roi blanc arrive : le roi noir n'a plus qu'une case, h1."
-     },
-     {
-      "san": "Kh1",
-      "say": ""
-     },
-     {
-      "san": "Qh5#",
-      "say": "Mat : la dame donne échec sur la colonne h, le roi blanc garde g1 et g2."
-     }
-    ]
-   },
-   {
-    "kind": "practice",
-    "title": "Contre l'ordinateur",
-    "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
-    "goal": "Mate l'ordinateur avec Dame + Roi (moins de 20 coups).",
-    "win": "mate",
-    "tips": []
-   }
-  ]
- },
- {
-  "id": "kr",
-  "title": "Mater avec Tour + Roi",
-  "unit": "Finales",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Plus délicat : la tour coupe le roi sur une colonne ou une rangée, le roi blanc vient en opposition.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Plus délicat : la tour coupe le roi sur une colonne ou une rangée, le roi blanc vient en opposition.",
-     "Opposition : les deux rois face à face avec une case entre eux. Un échec de la tour à ce moment repousse le roi adverse.",
-     "Quand le roi adverse est sur la dernière rangée en opposition, l'échec de la tour est mat."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "4k3/8/4K3/8/8/8/8/7R w - - 0 1",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Rh8#",
-      "say": "Les rois sont en opposition, la tour donne échec sur la dernière rangée : mat.",
-      "arrows": [
-       [
-        "h8",
-        "e8",
-        "g"
-       ]
-      ]
-     }
-    ]
-   },
-   {
-    "kind": "practice",
-    "title": "Contre l'ordinateur",
-    "fen": "8/8/3k4/8/8/8/8/R3K3 w - - 0 1",
-    "goal": "Mate l'ordinateur avec Tour + Roi.",
-    "win": "mate",
-    "tips": []
-   }
-  ]
- },
- {
-  "id": "kr2",
-  "title": "L'escalier des deux tours",
-  "unit": "Finales",
-  "level": "Débutant",
-  "minutes": 6,
-  "summary": "Les deux tours travaillent en alternance : l'une coupe une rangée, l'autre donne échec sur la suivante.",
-  "steps": [
-   {
-    "kind": "text",
-    "title": "Théorie",
-    "body": [
-     "Les deux tours travaillent en alternance : l'une coupe une rangée, l'autre donne échec sur la suivante.",
-     "Le roi adverse recule rangée par rangée jusqu'au bord. Pas besoin du roi !",
-     "Si le roi adverse s'approche d'une tour, déplacez-la loin sur la même rangée."
-    ]
-   },
-   {
-    "kind": "demo",
-    "title": "Exemple commenté",
-    "fen": "8/8/8/3k4/8/8/R7/1R2K3 w - - 0 1",
-    "intro": "Suis les coups un par un et lis le commentaire.",
-    "moves": [
-     {
-      "san": "Rb4",
-      "say": "La tour b coupe la 4e rangée."
-     },
-     {
-      "san": "Kc5",
-      "say": ""
-     },
-     {
-      "san": "Rh4",
-      "say": "Trop près du roi : on éloigne la tour."
-     },
-     {
-      "san": "Kd5",
-      "say": ""
-     },
-     {
-      "san": "Ra5+",
-      "say": "Échec : le roi recule."
-     },
-     {
-      "san": "Ke6",
-      "say": ""
-     },
-     {
-      "san": "Rh6+",
-      "say": ""
-     },
-     {
-      "san": "Kd7",
-      "say": ""
-     },
-     {
-      "san": "Ra7+",
-      "say": ""
-     },
-     {
-      "san": "Ke8",
-      "say": ""
-     },
-     {
-      "san": "Rh8#",
-      "say": "Mat de l'escalier."
-     }
-    ]
-   },
-   {
-    "kind": "practice",
-    "title": "Contre l'ordinateur",
-    "fen": "8/8/8/3k4/8/8/R7/1R2K3 w - - 0 1",
-    "goal": "Mate l'ordinateur avec deux tours.",
-    "win": "mate",
-    "tips": []
-   }
-  ]
- }
+  },
+  {
+    id: 'tours',
+    title: 'Tours : colonnes ouvertes et 7e rangée',
+    unit: 'Stratégie',
+    level: 'Intermédiaire',
+    minutes: 12,
+    summary: 'Placer les tours sur les colonnes ouvertes, les doubler, et envahir la 7e rangée.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Colonne ouverte',
+        body: [
+          'Une **colonne ouverte** n\'a plus aucun pion. Une tour qui s\'y place contrôle tout, jusqu\'au camp adverse.',
+          'Une colonne **semi-ouverte** n\'a plus de pion à toi, mais encore un pion adverse : la tour l\'attaque.',
+          'Deux tours **doublées** sur la même colonne sont bien plus fortes que deux tours séparées.',
+        ],
+        fen: 'r4rk1/pp3ppp/2p5/8/8/2P5/PP3PPP/R4RK1 w - - 0 1',
+        arrows: [['d1', 'd8', 'g'], ['e1', 'e8', 'g']],
+      },
+      {
+        kind: 'text',
+        title: 'La 7e rangée',
+        body: [
+          'La colonne ouverte sert surtout à atteindre la **7e rangée** (la 2e pour les Noirs).',
+          'Une tour en 7e attaque les pions restés sur leur case de départ et enferme le roi adverse sur la dernière rangée.',
+          'Deux tours sur la 7e menacent souvent le mat ou la prise de tous les pions.',
+        ],
+      },
+      {
+        kind: 'demo',
+        title: 'De la colonne à la 7e',
+        fen: 'r4rk1/pp3ppp/2p5/8/8/2P5/PP3PPP/R4RK1 w - - 0 1',
+        intro: 'Les colonnes d et e sont ouvertes. Les Blancs les prennent les premiers.',
+        moves: [
+          { san: 'Rfd1', say: 'La tour prend la colonne d.', arrows: [['d1', 'd7', 'g']] },
+          { san: 'h6', say: 'Un coup passif des Noirs.' },
+          { san: 'Rd7', say: 'Invasion de la 7e : b7 et f7 sont attaqués.', arrows: [['d7', 'b7', 'r'], ['d7', 'f7', 'r']] },
+          { san: 'b6', say: 'b7 se met à l\'abri.' },
+          { san: 'Rad1', say: 'La deuxième tour suit sur la colonne d.' },
+          { san: 'a5', say: 'Les Noirs n\'ont pas de contre-jeu.' },
+          { san: 'Rc7', say: 'La tour attaque c6.' },
+          { san: 'c5', say: 'c6 avance pour ne pas tomber.' },
+          { san: 'Rdd7', say: 'Deux tours sur la 7e rangée. f7 est attaqué deux fois et le roi noir est enfermé.', marks: ['c7', 'd7'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Où mettre la tour ?',
+        question: 'Les colonnes c et d sont fermées par des pions, la colonne e est ouverte. Où places-tu ta tour f1 ?',
+        options: [
+          { text: 'En e1', correct: true, why: 'Seule la colonne ouverte permet à la tour d\'agir jusqu\'au camp adverse.' },
+          { text: 'En d1, derrière le pion', correct: false, why: 'Le pion d bloque la tour. Elle ne servira que si la colonne s\'ouvre.' },
+          { text: 'Elle reste en f1', correct: false, why: 'Une tour qui ne bouge pas est une pièce perdue pour le jeu.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Les cochons sur la 7e',
+        fen: '6k1/1RR3pp/8/8/8/8/6PK/r7 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Rb8#'],
+        hints: ['Tes deux tours sont sur la 7e rangée.', 'L\'une tient la 7e, l\'autre monte en 8e.'],
+        explain: 'Tb8# : la tour c7 tient toute la 7e rangée, la tour b8 donne échec sur la 8e. Tc8# mate aussi.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'La tour en 7e',
+        fen: '6k1/1RR4p/6p1/8/8/8/5PKP/r7 w - - 0 1',
+        goal: 'Mate le roi noir.',
+        solution: ['Rxh7', 'Kf8', 'Rh8+'],
+        hints: ['Prends le pion h7.', 'Deux tours sur la 7e, puis sur la 8e.'],
+        explain: 'Txh7 menace Tbg7+ et Th8#. Le roi noir est pris entre les deux tours.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Une tour sur une colonne fermée ne sert à rien. Cherche les colonnes ouvertes et prends-les en premier.',
+          'Double tes tours, puis entre sur la 7e rangée.',
+        ],
+      },
+    ],
+  },
+  /* ================================================================ Finales */
+  {
+    id: 'roi-pion',
+    title: 'Roi et pion contre roi',
+    unit: 'Finales',
+    level: 'Intermédiaire',
+    minutes: 15,
+    summary: 'Utiliser la règle du carré et l\'opposition pour savoir si un pion va à dame.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'La règle du carré',
+        body: [
+          "Pour savoir si un roi rattrape un pion seul, trace un **carré** : du pion jusqu'à sa case de promotion, puis la même distance sur le côté.",
+          'Si le roi peut **entrer dans le carré** au coup qu\'il joue, il rattrape le pion. Sinon, le pion va à dame.',
+          'Ici le pion a4 a trois cases à parcourir : son carré va de a4 à d1. Le roi e5 entre dans le carré par Rd4.',
+        ],
+        fen: '7k/8/8/4K3/p7/8/6P1/8 w - - 0 1',
+        marks: ['a4', 'd4', 'a1', 'd1'],
+      },
+      {
+        kind: 'text',
+        title: "L'opposition",
+        body: [
+          "Deux rois sont **en opposition** quand ils se font face avec une case vide entre eux. Celui qui **n'a pas** le trait a l'opposition : l'autre doit céder le passage.",
+          'Avec roi et pion contre roi, le camp fort veut placer son roi **devant** son pion. S\'il atteint la 6e rangée devant le pion, il gagne toujours (sauf avec un pion de la colonne a ou h).',
+          'Le défenseur, lui, cherche à garder l\'opposition et à rester devant le pion.',
+        ],
+        fen: '4k3/8/4K3/4P3/8/8/8/8 b - - 0 1',
+        arrows: [['e6', 'e8', 'b']],
+      },
+      {
+        kind: 'demo',
+        title: 'Gagner avec l\'opposition',
+        fen: '4k3/8/4K3/4P3/8/8/8/8 b - - 0 1',
+        intro: 'Les Blancs ont l\'opposition, les Noirs doivent céder.',
+        moves: [
+          { san: 'Kd8', say: 'Le roi noir s\'écarte d\'un côté.' },
+          { san: 'Kf7', say: 'Le roi blanc passe de l\'autre et contrôle e8.', arrows: [['f7', 'e8', 'g']] },
+          { san: 'Kd7', say: 'Le roi noir ne peut plus revenir devant le pion.' },
+          { san: 'e6+', say: 'Le pion avance, protégé par le roi.' },
+          { san: 'Kd6', say: 'Le roi noir tourne autour.' },
+          { san: 'e7', say: 'e8 est contrôlé par le roi f7 : le pion ira à dame.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Qui a l\'opposition ?',
+        question: 'Roi blanc en e4, roi noir en e6, c\'est aux Noirs de jouer. Qui a l\'opposition ?',
+        fen: '8/8/4k3/8/4K3/8/4P3/8 b - - 0 1',
+        options: [
+          { text: 'Les Blancs', correct: true, why: 'Les rois se font face avec une case vide entre eux, et ce sont les Noirs qui doivent jouer : ils doivent céder.' },
+          { text: 'Les Noirs', correct: false, why: "Avoir le trait est ici un désavantage. L'opposition appartient à celui qui n'a pas à jouer." },
+          { text: 'Personne', correct: false, why: 'Rois sur la même colonne, une case entre eux : c\'est l\'opposition directe.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Entrer dans le carré',
+        fen: '7k/8/8/4K3/p7/8/6P1/8 w - - 0 1',
+        goal: 'Arrête le pion a.',
+        solution: ['Kd4'],
+        hints: ['Trace le carré du pion a4.', 'Seule une case de la colonne d te met dans le carré.'],
+        explain: 'Rd4 entre dans le carré a4-d4-d1-a1. Après a3, Rc3 et le pion est rattrapé. Re4 ou Rd5 arrivent un temps trop tard.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Prendre l\'opposition',
+        fen: '4k3/8/3K4/4P3/8/8/8/8 w - - 0 1',
+        goal: 'Gagne la partie.',
+        solution: ['Ke6'],
+        hints: ['Mets ton roi devant ton pion.', 'Face au roi noir, avec une case entre les deux.'],
+        explain: 'Re6 prend l\'opposition : les Noirs doivent s\'écarter (Rd8 ou Rf8), et le roi blanc passe de l\'autre côté. Avec e6 tout de suite, Re7 et ce serait nul.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Défendre avec l\'opposition',
+        fen: '4k3/8/4PK2/8/8/8/8/8 b - - 0 1',
+        goal: 'Les Noirs jouent. Annule la partie.',
+        solution: ['Kf8'],
+        hints: ['Reste devant le pion ou face au roi blanc.', 'Rf8 : face au roi f6.'],
+        explain: "Rf8 prend l'opposition. Si e7+, Re8 et les Blancs doivent abandonner le pion ou faire pat. Rd8 perdrait : Rf7 puis e7.",
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '4k3/8/8/4K3/4P3/8/8/8 w - - 0 1',
+        goal: 'Promeus ton pion.',
+        win: 'promote',
+        maxMoves: 20,
+        tips: [
+          'Place ton roi devant le pion, sur la 6e rangée si possible.',
+          "Garde l'opposition : quand les rois se font face, c'est à l'adversaire de bouger.",
+          'Ne pousse le pion que quand ton roi contrôle les cases devant lui.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'percee',
+    title: 'Finales de pions : la percée',
+    unit: 'Finales',
+    level: 'Avancé',
+    minutes: 12,
+    summary: 'Créer un pion passé par sacrifice, et compter les coups avant de lancer la course.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Compter, toujours',
+        body: [
+          'En finale de pions, tout se décide au **compte des coups** : quel pion arrive le premier, quel roi rattrape quoi.',
+          'Une **percée** sacrifie un ou deux pions pour en libérer un autre, qui devient passé et ne peut plus être rattrapé.',
+        ],
+        fen: '8/ppp3k1/8/PPP5/8/8/6K1/8 w - - 0 1',
+      },
+      {
+        kind: 'demo',
+        title: 'Trois contre trois',
+        fen: '8/ppp3k1/8/PPP5/8/8/6K1/8 w - - 0 1',
+        intro: 'Les rois sont loin. Les Blancs jouent et gagnent.',
+        moves: [
+          { san: 'b6', say: 'Le pion du milieu se sacrifie.', arrows: [['b5', 'b6', 'g']] },
+          { san: 'axb6', say: 'Si les Noirs prennent avec le pion a...' },
+          { san: 'c6', say: '...le pion c se sacrifie à son tour.' },
+          { san: 'bxc6', say: 'Les Noirs prennent encore.' },
+          { san: 'a6', say: 'Le pion a est passé. Plus aucun pion noir ne peut l\'arrêter, et le roi g7 est trop loin.', arrows: [['a6', 'a8', 'g']] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Et si les Noirs jouaient les premiers ?',
+        question: 'Même position, mais aux Noirs de jouer. Que se passe-t-il ?',
+        fen: '8/ppp3k1/8/PPP5/8/8/6K1/8 b - - 0 1',
+        options: [
+          { text: 'Les Noirs font la percée eux-mêmes avec ...b6.', correct: true, why: 'La structure est symétrique : celui qui a le trait fait la percée le premier et crée un pion passé.' },
+          { text: 'Les Blancs gagnent quand même.', correct: false, why: 'La percée marche dans les deux sens. Le trait décide.' },
+          { text: 'C\'est nul, personne ne peut avancer.', correct: false, why: 'Le sacrifice ...b6 libère un pion noir de la même façon.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le roi dans le carré',
+        fen: '8/8/8/2k5/8/8/3PK3/8 w - - 0 1',
+        goal: 'Gagne la partie.',
+        solution: ['Ke3'],
+        hints: ['Ton roi doit passer devant ton pion.', 'Re3 vise d4.'],
+        explain: 'Re3 ! Le roi va en d4 ou en e4 devant le pion, et le pion d2 garde un temps de réserve. Rd3 permettrait Rd5 et l\'opposition noire.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le roi devant',
+        fen: '8/8/8/3k4/8/8/3PK3/8 w - - 0 1',
+        goal: 'Gagne la partie.',
+        solution: ['Kd3'],
+        hints: ['Prends l\'opposition.', 'Rd3, face au roi d5.'],
+        explain: 'Rd3 prend l\'opposition. Les Noirs doivent céder, le roi blanc avance devant son pion, et le pion d2 garde un coup d\'attente pour la fin.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Avant de pousser, compte les coups de chaque pion jusqu\'à la promotion.',
+          'Trois pions contre trois face à face : celui qui a le trait peut percer.',
+          'Un pion de réserve (qui peut avancer d\'une ou deux cases) vaut un tempo pour gagner l\'opposition.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'kr2',
+    title: "Mat avec deux tours : l'escalier",
+    unit: 'Finales',
+    level: 'Débutant',
+    minutes: 8,
+    summary: 'Mater avec deux tours sans l\'aide du roi, en les faisant avancer chacune à son tour.',
+    steps: [
+      {
+        kind: 'text',
+        title: "L'escalier",
+        body: [
+          'Deux tours matent seules : l\'une **coupe** une rangée, l\'autre donne **échec** sur la rangée suivante. Puis elles échangent les rôles.',
+          "Le roi adverse recule d'une rangée à chaque échec, jusqu'au bord.",
+          'Si le roi adverse attaque une tour, éloigne-la sur la même rangée, à l\'autre bout de l\'échiquier.',
+        ],
+        fen: '8/8/8/4k3/8/8/1R6/R5K1 w - - 0 1',
+      },
+      {
+        kind: 'demo',
+        title: 'Rangée après rangée',
+        fen: '8/8/8/4k3/8/8/1R6/R5K1 w - - 0 1',
+        intro: 'Le roi noir est au centre. Les tours vont le pousser vers la 8e rangée.',
+        moves: [
+          { san: 'Ra4', say: 'La tour a coupe la 4e rangée.', arrows: [['a4', 'h4', 'b']] },
+          { san: 'Kd5', say: 'Le roi noir se rapproche des tours.' },
+          { san: 'Rb5+', say: 'Échec sur la 5e rangée : le roi doit monter.' },
+          { san: 'Kc6', say: 'Le roi attaque la tour b5.' },
+          { san: 'Rh5', say: 'La tour s\'éloigne sur la même rangée, hors de portée.' },
+          { san: 'Kd6', say: 'Le roi est enfermé au-dessus de la 5e rangée.' },
+          { san: 'Ra6+', say: 'Échec sur la 6e.' },
+          { san: 'Ke7', say: 'Le roi recule.' },
+          { san: 'Rh7+', say: 'Échec sur la 7e.' },
+          { san: 'Kf8', say: 'Le roi est sur le bord.' },
+          { san: 'Ra8#', say: 'Mat : la tour a8 donne échec, la tour h7 tient la 7e rangée.', marks: ['f8'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le roi attaque une tour',
+        question: 'Le roi noir attaque ta tour en d5, ton autre tour coupe la 4e rangée. Que fais-tu ?',
+        options: [
+          { text: 'J\'éloigne la tour sur la 5e rangée, à l\'autre bout.', correct: true, why: 'La tour reste sur sa rangée et le roi noir ne peut plus l\'atteindre.' },
+          { text: 'Je la protège avec mon roi.', correct: false, why: 'Inutile et lent : les tours matent seules si elles sont loin du roi adverse.' },
+          { text: 'Je donne échec avec l\'autre tour.', correct: false, why: 'L\'autre tour quitte la rangée qu\'elle coupe et le roi noir s\'échappe.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Dernière marche',
+        fen: '6k1/R7/8/8/8/8/8/1R4K1 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Rb8#'],
+        hints: ['La tour a7 tient déjà la 7e rangée.', 'L\'autre tour monte en 8e.'],
+        explain: 'Tb8# : échec sur la 8e rangée, la tour a7 empêche le roi de descendre.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Dame et tour',
+        fen: '6k1/8/8/8/8/8/1Q6/R5K1 w - - 0 1',
+        goal: 'Mate en deux coups.',
+        solution: ['Qb7', 'Kh8', 'Ra8#'],
+        hints: ['Le même escalier marche avec une dame et une tour.', 'La dame coupe la 7e rangée.'],
+        explain: 'Db7 coupe la 7e rangée. Le roi ne peut que glisser sur la 8e, puis Ta8#. Ta7 suivi de Dh8# marche aussi.',
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '8/8/8/3k4/8/8/8/R3K2R w - - 0 1',
+        goal: 'Mate le roi noir avec les deux tours.',
+        win: 'mate',
+        maxMoves: 20,
+        tips: [
+          'Une tour coupe une rangée, l\'autre donne échec sur la suivante.',
+          'Si le roi noir attaque une tour, éloigne-la sur la même rangée.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'lucena',
+    title: 'La position de Lucena',
+    unit: 'Finales',
+    level: 'Avancé',
+    minutes: 15,
+    summary: 'Gagner tour et pion contre tour en construisant le « pont ».',
+    steps: [
+      {
+        kind: 'text',
+        title: 'La position',
+        body: [
+          'Le pion est sur la 7e rangée, le roi qui le soutient est devant lui, sur la case de promotion. Le roi adverse est **coupé** d\'au moins une colonne.',
+          "Le problème : le roi blanc doit sortir pour laisser passer le pion, mais la tour noire le harcèle d'échecs latéraux.",
+          'La solution s\'appelle **construire un pont** : la tour blanche se place sur la 4e rangée pour couper les échecs le moment venu.',
+        ],
+        fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1',
+        arrows: [['e1', 'e8', 'b']],
+      },
+      {
+        kind: 'demo',
+        title: 'Le pont',
+        fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1',
+        intro: 'Les Blancs gagnent en cinq étapes.',
+        moves: [
+          { san: 'Rf1+', say: 'Échec : le roi noir est repoussé d\'une colonne de plus.' },
+          { san: 'Kg7', say: 'Le roi noir s\'éloigne.' },
+          { san: 'Rf4', say: 'La tour va sur la 4e rangée. C\'est le pont.', arrows: [['f4', 'd4', 'g']] },
+          { san: 'Rc1', say: 'Les Noirs attendent.' },
+          { san: 'Ke7', say: 'Le roi blanc sort.' },
+          { san: 'Re1+', say: 'Échec sur la colonne e.' },
+          { san: 'Kd6', say: 'Le roi avance vers la tour.' },
+          { san: 'Rd1+', say: 'Échec sur la colonne d.' },
+          { san: 'Ke6', say: 'Le roi se rapproche encore.' },
+          { san: 'Re1+', say: 'Nouvel échec.' },
+          { san: 'Kd5', say: 'Le roi arrive sur la 5e rangée, juste au-dessus du pont.' },
+          { san: 'Rd1+', say: 'Dernier échec.' },
+          { san: 'Rd4', say: 'Le pont : la tour s\'interpose. Plus d\'échec, le pion va à dame.', marks: ['d4'] },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Pourquoi la 4e rangée ?',
+        question: 'Pourquoi la tour blanche va-t-elle en f4 et pas en f5 ?',
+        options: [
+          { text: 'Le roi blanc doit pouvoir monter jusqu\'en d5, juste au-dessus de la tour.', correct: true, why: 'Le roi descend en d5 en esquivant les échecs, puis la tour s\'interpose en d4. Sur la 5e rangée, il n\'y aurait pas de place pour le roi.' },
+          { text: 'Pour protéger le pion d7.', correct: false, why: 'La tour f4 ne protège pas d7. Elle prépare l\'interposition.' },
+          { text: 'Pour attaquer la tour noire.', correct: false, why: 'Elle ne l\'attaque pas. Elle attend de couper les échecs.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Le piège de la tour',
+        fen: 'R7/P4k2/8/8/8/8/6K1/r7 w - - 0 1',
+        goal: 'Gagne la tour noire.',
+        solution: ['Rh8'],
+        hints: ['La tour a8 bloque son propre pion.', 'Libère a8 avec un coup qui prépare une enfilade sur la 7e rangée.'],
+        explain: 'Th8 ! Si Txa7, Th7+ et la tour a7 tombe en enfilade. Si les Noirs laissent faire, a8=D. Ce truc ne marche que si le roi noir n\'est pas en g7 ou h7.',
+      },
+      {
+        kind: 'puzzle',
+        title: 'Enfilade sur la colonne',
+        fen: 'R7/8/5k2/8/8/8/6PK/5r2 w - - 0 1',
+        goal: 'Gagne la tour.',
+        solution: ['Rf8+', 'Ke6', 'Rxf1'],
+        hints: ['Le roi f6 et la tour f1 sont sur la même colonne.', 'Donne échec par le haut.'],
+        explain: 'Tf8+ : le roi doit quitter la colonne f, et Txf1. Avec des tours, les enfilades sur les colonnes sont fréquentes.',
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1',
+        goal: 'Promeus ton pion.',
+        win: 'promote',
+        maxMoves: 25,
+        tips: [
+          'Commence par repousser le roi noir d\'une colonne avec un échec.',
+          'Place ta tour sur la 4e rangée : c\'est le pont.',
+          'Fais sortir ton roi, puis interpose la tour quand les échecs arrivent.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'philidor',
+    title: 'La défense Philidor',
+    unit: 'Finales',
+    level: 'Avancé',
+    minutes: 15,
+    summary: 'Annuler tour et pion contre tour avec la tour sur la 3e rangée, puis les échecs par derrière.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'La position',
+        body: [
+          'Le défenseur a son roi **devant le pion**. Le danger : que le roi adverse atteigne la 6e rangée et menace de mat.',
+          'La règle : la tour défend sur sa **3e rangée** (la 6e pour les Noirs). Elle interdit au roi blanc d\'avancer.',
+          'Quand le pion avance sur cette rangée, la tour file à l\'autre bout et donne des **échecs par derrière**. Le roi blanc n\'a plus d\'abri devant son pion.',
+        ],
+        fen: '4k3/R7/1r6/3KP3/8/8/8/8 w - - 0 1',
+        arrows: [['b6', 'h6', 'b']],
+      },
+      {
+        kind: 'demo',
+        title: 'La tour sur la 3e, puis derrière',
+        fen: '4k3/R7/8/3KP3/8/8/8/1r6 b - - 0 1',
+        intro: 'Les Noirs défendent.',
+        moves: [
+          { san: 'Rb6', say: 'La tour se place sur la 6e rangée. Le roi blanc ne peut pas entrer.', arrows: [['b6', 'h6', 'b']] },
+          { san: 'e6', say: 'Les Blancs poussent pour libérer la 6e rangée à leur roi.' },
+          { san: 'Rb1', say: 'Le pion a quitté la 5e : il n\'abrite plus le roi par devant. La tour va derrière.' },
+          { san: 'Kd6', say: 'Le roi blanc avance et menace Ta8#.' },
+          { san: 'Rd1+', say: 'Échec par derrière.' },
+          { san: 'Ke5', say: 'Le roi blanc doit s\'éloigner du pion.' },
+          { san: 'Re1+', say: 'Les échecs continuent. Le roi blanc ne trouve aucun abri : c\'est nul.' },
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le bon moment',
+        question: 'Le pion blanc vient d\'arriver sur ta 3e rangée (e6). Ta tour était sur cette rangée. Que fais-tu ?',
+        fen: '4k3/R7/1r2P3/5K2/8/8/8/8 b - - 0 1',
+        options: [
+          { text: 'Tb1 : la tour va donner des échecs par derrière.', correct: true, why: 'Le roi blanc ne peut plus se cacher devant son pion. Les échecs par derrière annulent.' },
+          { text: 'Je garde la tour sur la 6e rangée.', correct: false, why: 'Le pion e6 coupe déjà la rangée. La tour n\'a plus de rôle là.' },
+          { text: 'Je joue mon roi en f8.', correct: false, why: 'Le roi doit rester devant le pion. C\'est à la tour d\'agir.' },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Garder la case de promotion',
+        fen: '8/4k3/4P3/5K2/8/8/8/8 b - - 0 1',
+        goal: 'Les Noirs jouent. Annule la partie.',
+        solution: ['Ke8'],
+        hints: ['Reste sur la colonne du pion.', 'Recule tout droit vers la case de promotion.'],
+        explain: "Re8 ! Si Rf6, Rf8 prend l'opposition ; si Re5 ou Rf5, le roi revient en e7. Rd8 ou Rf8 tout de suite perdraient : le roi blanc atteint la 6e devant le pion.",
+      },
+      {
+        kind: 'puzzle',
+        title: "L'opposition en défense",
+        fen: '8/8/8/8/4k3/8/3KP3/8 b - - 0 1',
+        goal: 'Les Noirs jouent. Annule la partie.',
+        solution: ['Kd4'],
+        hints: ['Ne laisse pas le roi blanc passer devant son pion.', 'Bloque la route du roi d2.'],
+        explain: "Rd4 ! Le roi noir se place devant le roi blanc et l'empêche d'avancer. Les autres coups permettent au roi blanc d'atteindre une case clé devant son pion.",
+      },
+      {
+        kind: 'practice',
+        title: 'À toi contre Stockfish',
+        fen: '4k3/R7/8/3KP3/8/8/8/1r6 b - - 0 1',
+        goal: 'Tiens la nulle avec les Noirs.',
+        win: 'hold',
+        maxMoves: 30,
+        tips: [
+          'Mets tout de suite ta tour sur la 6e rangée.',
+          'Ne bouge pas ton roi de e8 et des cases voisines.',
+          'Quand le pion arrive en e6, envoie la tour sur la 1re rangée et donne des échecs.',
+        ],
+      },
+    ],
+  },
 ];

@@ -1,65 +1,39 @@
 # Échiquier école
 
-Application pour progresser aux échecs, dans l'esprit de chess.com : cours, ouvertures et gambits, mats construits depuis le premier coup, parties célèbres, parties contre Stockfish avec coach, et **revue complète de chaque partie** (précision, notes des coups, graphique, moments clés). Les parties et leurs analyses sont gardées dans une base **Neon** (200 par défaut, 50 minimum).
+Application personnelle pour progresser aux échecs, dans l'esprit de chess.com : parties contre des bots calibrés en Elo (250 à 3190) avec un coach qui note chaque coup, leçons interactives, exercices classés, ouvertures, mats, parties célèbres, et **revue complète de chaque partie** (précision, notes des coups, graphique, moments clés). Les parties et leurs analyses sont gardées dans **Neon** ; la page Progrès en tire la courbe de précision, la grille contre les bots et des exercices tirés de tes propres erreurs.
 
-Tout le contexte pour Claude Code (architecture, règles, formules d'analyse, design) est dans [CLAUDE.md](CLAUDE.md).
+Next.js 16, React 19, TypeScript, Tailwind 4, Stockfish 19 (NNUE) dans le navigateur. Tout le contexte pour Claude Code est dans [CLAUDE.md](CLAUDE.md).
 
-## Déployer sur Vercel avec Neon (environ 10 minutes)
+## Déployer sur Vercel avec Neon
 
-### 1. Mettre le code sur GitHub
-```bash
-cd echiquier-ecole
-git init && git add . && git commit -m "Échiquier école"
-gh repo create echiquier-ecole --private --source=. --push   # ou crée le dépôt sur github.com puis git push
-```
+1. **Projet Vercel :** sur [vercel.com/new](https://vercel.com/new), importe ce dépôt. Framework détecté : **Next.js**. Ne change rien (`npm install` copie Stockfish dans `public/engine`, puis `next build`).
+2. **Neon :** onglet **Storage** > **Create Database** > **Neon**, région **Frankfurt (eu-central-1)** (les fonctions tournent à `fra1`). Vercel ajoute `DATABASE_URL`. Si tu as déjà un projet Neon, copie sa chaîne de connexion dans **Settings > Environment Variables** sous `DATABASE_URL` (idéalement avec le rôle limité `chess_app`, voir `db/schema.sql`).
+3. **Protéger tes parties :** ajoute `ACCESS_CODE` (un code de ton choix, demandé une fois par navigateur) et, si tu veux, `MAX_GAMES` (200 par défaut, 50 minimum).
+4. **Redéployer**, puis ouvrir `/api/health` : tu dois voir `"db": true`. La table `games` se crée au premier appel si elle manque.
 
-### 2. Créer le projet Vercel
-1. Sur [vercel.com/new](https://vercel.com/new), importe le dépôt `echiquier-ecole`.
-2. Framework : **Other**. Vercel lit `vercel.json` (build `npm run build`, dossier `public`). Ne change rien.
-3. Clique sur **Deploy**. Le site marche déjà, mais garde les parties seulement dans le navigateur tant que la base n'est pas branchée.
-
-### 3. Brancher Neon
-1. Dans le projet Vercel : onglet **Storage** > **Create Database** > **Neon**.
-2. Choisis la région **Frankfurt (eu-central-1)**, la plus proche de Paris et des fonctions (`fra1`).
-3. Connecte la base au projet pour les environnements Production et Preview. Vercel ajoute `DATABASE_URL` tout seul.
-
-Si tu as déjà un projet Neon : copie sa chaîne de connexion dans **Settings > Environment Variables** sous le nom `DATABASE_URL`.
-
-### 4. Protéger tes parties
-Dans **Settings > Environment Variables**, ajoute :
-
-| Variable | Valeur | Rôle |
-|---|---|---|
-| `ACCESS_CODE` | un code de ton choix | demandé une fois par navigateur avant de lire ou d'écrire tes parties |
-| `MAX_GAMES` | `200` (optionnel) | nombre de parties gardées, 50 minimum |
-
-Sans `ACCESS_CODE`, n'importe qui connaissant l'adresse peut voir et supprimer tes parties.
-
-### 5. Redéployer
-**Deployments** > dernier déploiement > **Redeploy**. Ouvre ensuite `https://<ton-projet>.vercel.app/api/health` : tu dois voir `"db": true`. La table `games` se crée toute seule au premier appel.
-
-### Variante en ligne de commande
-```bash
-npm i -g vercel
-vercel link                     # crée ou relie le projet
-vercel env add ACCESS_CODE      # puis ajoute Neon depuis l'onglet Storage du tableau de bord
-vercel --prod
-```
+Sans base, l'app marche quand même : les parties restent dans le navigateur (60 au plus).
 
 ## Travailler en local
+
 ```bash
 npm install
-npm run dev:local     # http://localhost:3000, avec une base Postgres en mémoire (aucun compte nécessaire)
-npm test              # tests de l'API et vérification de toutes les lignes d'échecs
+npm run dev            # http://localhost:3000
+npm run typecheck && npm run lint
+npm test               # unitaires, légalité du contenu, exercices vérifiés par Stockfish 19, API sur Postgres en mémoire
+npm run test:e2e       # Playwright : échiquier, prémouvements, flèches, revue, responsive, sécurité
+npm run test:ladder    # échelle des bots en auto-jeu (long)
 ```
-Pour utiliser ta vraie base Neon en local : `vercel env pull .env` puis `DATABASE_URL=… npm run dev:local`.
+
+Pour utiliser ta vraie base : `vercel env pull .env.local`.
 
 ## Utiliser l'app
-- **Jouer :** la partie est sauvegardée automatiquement à la fin (mat, nulle ou abandon). Le bouton « Sauvegarder et analyser » ouvre tout de suite la revue.
-- **Mes parties :** clique sur une partie, choisis la profondeur (Rapide à Très précise) et lance l'analyse. Elle tourne dans ton navigateur avec Stockfish, puis est enregistrée dans Neon : la prochaine ouverture est instantanée.
-- **Importer :** colle un PGN exporté de chess.com ou Lichess dans « Mes parties ». Indique la couleur que tu jouais pour que la précision affichée soit la tienne.
-- **Flèches :** clic droit + glisser (rouge ; Shift vert, Alt bleu, Ctrl jaune). Clic gauche pour effacer.
-- **Prémouvements :** joue pendant que Stockfish réfléchit ; clic droit ou Échap pour annuler.
+
+- **Jouer :** choisis un bot, ta couleur et une cadence. Le coach note chaque coup et propose le meilleur quand tu te trompes. La partie est enregistrée à la fin ; « Lancer la revue de partie » ouvre l'analyse complète.
+- **Flèches :** clic droit + glisser (rouge ; Maj vert, Alt bleu, Ctrl jaune). Clic droit simple : case marquée. Clic gauche : tout s'efface.
+- **Prémouvements :** joue pendant que le bot réfléchit, plusieurs à la suite ; clic droit ou Échap pour annuler.
+- **Mes parties :** importe un PGN de chess.com ou Lichess, indique ta couleur, l'analyse démarre.
+- **Clavier :** ← → pour parcourir les coups.
 
 ## Licences
-Stockfish 10 (GPL v3, voir `public/STOCKFISH-COPYING.txt`), chess.js 0.10.3 (BSD-2).
+
+Code : Apache 2.0. Stockfish 19 : GPL v3 (servi tel quel depuis `/engine`, voir `public/engine/COPYING.txt` et `public/STOCKFISH-COPYING.txt`). Pièces : jeu de Colin M. L. Burnett (Wikimedia Commons), utilisé sous licence BSD. chess.js : BSD-2.
