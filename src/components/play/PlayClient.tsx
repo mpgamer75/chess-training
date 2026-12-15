@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowCounterClockwise, ArrowsClockwise, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, Flag, Lightbulb, Play, ChartLineUp, Robot } from '@phosphor-icons/react';
 import { BOTS, findBot, type Bot } from '@/lib/bots';
 import { Board } from '@/components/board/Board';
@@ -112,7 +113,17 @@ function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
 }
 
 export function PlayClient() {
+  const params = useSearchParams();
   const [config, setConfig] = useState<GameConfig | null>(null);
+  // Départ direct depuis l'accueil : /jouer?bot=mathis&color=w
+  useEffect(() => {
+    const id = params.get('bot');
+    if (!id || config) return;
+    const c = params.get('color');
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setConfig({ bot: findBot(id), color: c === 'b' ? 'b' : c === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w', time: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
   const { settings } = useSettings();
   const [flipped, setFlipped] = useState(false);
   const [showEval, setShowEval] = useState(false);

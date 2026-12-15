@@ -42,7 +42,6 @@ export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, cl
         <div className="flex h-5 items-center">
           <span className="flex items-center" aria-label={`Pièces prises : ${sorted.length}`}>
             {sorted.map((p, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
               <img key={i} src={`/pieces/${takenColor}${p.toUpperCase()}.svg`} alt="" className={`h-[18px] w-[18px] ${i > 0 && sorted[i - 1] === p ? '-ml-2.5' : ''}`} />
             ))}
           </span>

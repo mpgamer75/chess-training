@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { botTable, summary, myGrades, openingTable, accuracySeries } from '@/lib/stats';
+import { softmaxPick, weakParams, bookMove, BOTS, thinkTime } from '@/lib/bots';
+import type { GameSummary } from '@/lib/client/store';
+
+const g = (o: Partial<GameSummary>): GameSummary => ({
+  id: Math.random().toString(36), created_at: '2026-12-01T10:00:00Z', source: 'jouer', white: 'Toi', black: 'Mathis (1000)', player_color: 'w', level: 'Bot 1000',
+  result: '1-0', termination: 'mat', opening: 'Partie italienne (Giuoco Piano)', ply_count: 40, acc_w: 80, acc_b: 70, depth: 14, analyzed: true,
+  counts: { w: { best: 10, blun: 1 }, b: { best: 8, blun: 2 } }, ...o,
+});
+
+describe('statistiques', () => {
+  const games = [
+    g({ result: '0-1', acc_w: 60 }),
+    g({ result: '1/2-1/2' }),
+    g({}),
+    g({ level: 'Bot 1400', black: 'Antoine (1400)', result: '0-1', player_color: 'w' }),
+    g({ player_color: 'b', white: 'Chloé (1200)', black: 'Toi', level: 'Bot 1200', result: '0-1', acc_b: 90, opening: null }),
+    g({ source: 'import', level: null, player_color: null, analyzed: false, acc_w: null, counts: null }),
+  ];
+  it('tableau par bot', () => {
+    const t = botTable(games);
+    expect(t.map((r) => r.elo)).toEqual([1000, 1200, 1400]);
+    const m = t[0];
+    expect(m).toMatchObject({ games: 3, win: 1, draw: 1, loss: 1, score: 50, name: 'Mathis' });
+    expect(t[1]).toMatchObject({ win: 1, score: 100, acc: 90 });
+  });
+  it('résumé et niveau estimé', () => {
+    const s = summary(games);
+    expect(s).toMatchObject({ games: 6, win: 2, draw: 1, loss: 2, scorePct: 50, analyzed: 5 });
+    expect(s.level).toBe(1000); // 50 % sur 3 parties contre le bot 1000
+  });
+  it('notes de mes coups seulement', () => {
+    const r = myGrades(games);
+    expect(r.games).toBe(5);
+    expect(r.total.blun).toBe(1 * 4 + 2); // 4 parties avec les Blancs (1 gaffe), 1 avec les Noirs (2)
+  });
+  it('ouvertures et série de précision', () => {
+    expect(openingTable(games)[0]).toMatchObject({ name: 'Partie italienne (Giuoco Piano)', games: 4 });
+    expect(accuracySeries(games)).toHaveLength(5);
+  });
+});
+
+describe('bots', () => {
+  it('paramètres du joueur simulé : plus fort quand l\'Elo monte', () => {
+    const a = weakParams(250), b = weakParams(800), c = weakParams(1300);
+    expect(a.random).toBeGreaterThan(b.random);
+    expect(b.random).toBeGreaterThan(c.random);
+    expect(a.temperature).toBeGreaterThan(c.temperature);
+    expect(a.depth).toBeLessThan(c.depth);
+  });
+  it('softmax : le meilleur coup domine à basse température', () => {
+    const lines = [{ multipv: 1, depth: 5, cp: 100, mate: null, pv: ['e2e4'] }, { multipv: 2, depth: 5, cp: -300, mate: null, pv: ['a2a3'] }];
+    let best = 0;
+    for (let i = 0; i < 100; i++) if (softmaxPick(lines, 40, i / 100) === 'e2e4') best++;
+    expect(best).toBeGreaterThan(95);
+    let low = 0;
+    for (let i = 0; i < 100; i++) if (softmaxPick(lines, 400, i / 100) === 'e2e4') low++;
+    expect(low).toBeLessThan(best);
+  });
+  it('livre d\'ouverture', () => {
+    const chloe = BOTS.find((b) => b.id === 'chloe')!;
+    expect(bookMove(chloe, [], 'w', 0)).toBe('e4');
+    expect(bookMove(chloe, ['d4'], 'b', 0)).toBeNull();
+  });
+  it('temps de réflexion jamais sous 750 ms', () => {
+    for (const b of BOTS) for (const r of [0, 0.5, 1]) expect(thinkTime(b.elo, 1, r)).toBeGreaterThanOrEqual(750);
+  });
+  it('Elo croissant et identifiants uniques', () => {
+    expect(BOTS.map((b) => b.elo)).toEqual([...BOTS.map((b) => b.elo)].sort((a, b) => a - b));
+    expect(new Set(BOTS.map((b) => b.id)).size).toBe(BOTS.length);
+  });
+});

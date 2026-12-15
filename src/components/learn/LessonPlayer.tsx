@@ -117,7 +117,9 @@ function DemoStepView({ step, layout }: { step: DemoStep; layout: Layout }) {
     return out;
   }, [step]);
   const kRef = useRef(k);
-  kRef.current = k;
+  useEffect(() => {
+    kRef.current = k;
+  }, [k]);
   const goTo = useCallback((n: number) => {
     const t = Math.max(0, Math.min(fens.length - 1, n));
     if (t > kRef.current) {

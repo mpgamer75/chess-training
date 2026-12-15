@@ -1,6 +1,7 @@
 'use client';
+/* eslint-disable react-hooks/immutability -- les refs (grades, humanMoveRef) ne sont modifiées que dans des rappels et des effets, jamais pendant le rendu ; l'analyse du compilateur React les confond avec des valeurs figées. */
 // Contrôleur d'une partie contre un bot. L'état mutable vit dans des refs ; `bump` redessine.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { getAnalysisEngine, getEngine } from '@/lib/engine/browser';
 import { pickBotMove, thinkTime, type Bot } from '@/lib/bots';
@@ -46,8 +47,10 @@ const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   const chess = useRef(new Chess());
   const startFen = useRef(START_FEN);
-  const [, setTick] = useState(0);
-  const bump = useCallback(() => setTick((t) => t + 1), []);
+  // Ce que le rendu lit : une copie figée de la partie, publiée à chaque changement.
+  const snapOf = () => ({ fen: chess.current.fen(), history: chess.current.history({ verbose: true }), startFen: startFen.current, grades: [...grades.current] });
+  const [snap, setSnap] = useState(() => ({ fen: START_FEN, history: [] as Move[], startFen: START_FEN, grades: [] as (Grade | null)[] }));
+  const bump = useCallback(() => setSnap(snapOf()), []);
   const token = useRef(0);
   const [view, setView] = useState<number | null>(null);
   const [premoves, setPremoves] = useState<BoardMove[]>([]);
@@ -64,9 +67,11 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const clocks = useRef<{ w: number; b: number; running: 'w' | 'b' | null; since: number }>({ w: 0, b: 0, running: null, since: 0 });
-  const [, setClockTick] = useState(0);
+  const [clockView, setClockView] = useState<{ w: number; b: number; running: 'w' | 'b' | null }>({ w: 0, b: 0, running: null });
   const cfg = useRef(config);
-  cfg.current = config;
+  useLayoutEffect(() => {
+    cfg.current = config;
+  }, [config]);
 
   const human = config?.color ?? 'w';
   const botColor = human === 'w' ? 'b' : 'w';
@@ -191,6 +196,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     else if (grade === 'exc' || grade === 'good') text = `Bien joué. Stockfish préférait ${bestSan ? fr(bestSan) : '?'}.`;
     else text = `Le meilleur coup était ${bestSan ? fr(bestSan) : '?'}. Tu perds environ ${Math.round(loss)} % de chances de gain.`;
     grades.current[ply] = grade;
+    setSnap((sn) => ({ ...sn, grades: [...grades.current] }));
     setCoach({ ply, grade, text, best, bestSan, loss, played });
   }, []);
 
@@ -272,7 +278,9 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     },
     [applyMove, checkEnd, botTurn, coachOn, runCoach],
   );
-  humanMoveRef.current = humanMove;
+  useEffect(() => {
+    humanMoveRef.current = humanMove;
+  }, [humanMove]);
 
   /* ---------- Démarrage ---------- */
   const start = useCallback(() => {
@@ -296,6 +304,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     setBotSay(pick(SAY.hello));
     const tc = conf.time;
     clocks.current = { w: tc?.base ?? 0, b: tc?.base ?? 0, running: tc ? 'w' : null, since: performance.now() };
+    setClockView({ w: tc?.base ?? 0, b: tc?.base ?? 0, running: tc ? 'w' : null });
     getEngine().newGame();
     getEngine().cancelAll();
     bump();
@@ -303,9 +312,10 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   }, [botTurn, bump]);
 
   useEffect(() => {
+    const tk = token;
     if (config) start();
     return () => {
-      token.current++;
+      tk.current++;
     };
     // Une nouvelle configuration démarre une nouvelle partie.
   }, [config, start]);
@@ -321,7 +331,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
         c[loser] = 0;
         finish({ result: loser === 'w' ? '0-1' : '1-0', reason: loser === human ? 'Temps écoulé. Tu perds.' : 'Le bot a dépassé son temps. Tu gagnes.', termination: 'temps' });
       }
-      setClockTick((t) => t + 1);
+      setClockView({ w: clockNow('w'), b: clockNow('b'), running: c.running });
     }, 100);
     return () => clearInterval(id);
   }, [config, clockNow, finish, human]);
@@ -372,10 +382,9 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   }, [hint]);
 
   /* ---------- Vue ---------- */
-  const c = chess.current;
-  const history = c.history({ verbose: true });
+  const history = snap.history;
   const ply = view ?? history.length;
-  const viewFen = view == null ? c.fen() : view === 0 ? startFen.current : history[view - 1].after;
+  const viewFen = view == null ? snap.fen : view === 0 ? snap.startFen : history[view - 1].after;
   // Position affichée : les prémouvements y sont déjà joués, comme sur chess.com.
   const displayFen = useMemo(() => {
     if (view != null || !premoves.length) return viewFen;
@@ -407,13 +416,13 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     human,
     botColor,
     fen: displayFen,
-    liveFen: c.fen(),
+    liveFen: snap.fen,
     sans: history.map((m) => m.san),
     ply,
     setView: (p: number | null) => setView(p == null || p >= history.length ? null : Math.max(0, p)),
     viewing: view != null,
     lastMove: last ? ([last.from, last.to] as [string, string]) : null,
-    turn: c.turn(),
+    turn: (snap.fen.split(' ')[1] ?? 'w') as 'w' | 'b',
     premoves,
     premove,
     cancelPremoves,
@@ -421,7 +430,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     thinking,
     result,
     coach,
-    grades: grades.current,
+    grades: snap.grades,
     evalW,
     hint,
     askHint,
@@ -433,8 +442,8 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     savedId,
     saveError,
     material: mat,
-    clock: (side: 'w' | 'b') => (config?.time ? clockNow(side) : null),
-    clockRunning: (side: 'w' | 'b') => clocks.current.running === side && !result,
-    startFen: startFen.current,
+    clock: (side: 'w' | 'b') => (config?.time ? clockView[side] : null),
+    clockRunning: (side: 'w' | 'b') => clockView.running === side && !result,
+    startFen: snap.startFen,
   };
 }
