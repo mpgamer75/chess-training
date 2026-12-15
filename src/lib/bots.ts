@@ -53,14 +53,15 @@ export interface WeakParams {
 
 /** Paramètres du joueur simulé sous 1320, interpolés entre des points calibrés. */
 export function weakParams(elo: number): WeakParams {
+  // Ancré sur Stockfish UCI_Elo 1320 (700 ms par coup) : le point 1320 y marque 5 sur 10 (tests/ladder/anchor.test.ts).
   const pts: [number, WeakParams][] = [
-    [250, { depth: 1, multipv: 10, temperature: 320, random: 0.3 }],
-    [400, { depth: 2, multipv: 8, temperature: 230, random: 0.2 }],
-    [600, { depth: 3, multipv: 8, temperature: 160, random: 0.13 }],
-    [800, { depth: 4, multipv: 6, temperature: 110, random: 0.08 }],
-    [1000, { depth: 5, multipv: 5, temperature: 75, random: 0.05 }],
-    [1200, { depth: 6, multipv: 4, temperature: 50, random: 0.03 }],
-    [1320, { depth: 7, multipv: 4, temperature: 40, random: 0.02 }],
+    [250, { depth: 1, multipv: 14, temperature: 420, random: 0.38 }],
+    [400, { depth: 1, multipv: 12, temperature: 330, random: 0.28 }],
+    [600, { depth: 1, multipv: 10, temperature: 260, random: 0.2 }],
+    [800, { depth: 1, multipv: 8, temperature: 200, random: 0.14 }],
+    [1000, { depth: 2, multipv: 8, temperature: 160, random: 0.1 }],
+    [1200, { depth: 2, multipv: 7, temperature: 120, random: 0.07 }],
+    [1320, { depth: 3, multipv: 6, temperature: 90, random: 0.05 }],
   ];
   if (elo <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) {

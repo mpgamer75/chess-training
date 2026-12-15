@@ -119,7 +119,7 @@ Après chaque modification : `npm run typecheck && npm run lint && npm test`, pu
 ## Bots
 
 - De 1320 à 3190 : `UCI_LimitStrength` + `UCI_Elo` de Stockfish (calibration de l'équipe Stockfish). Temps de réflexion 0,7 à 1,5 s.
-- Sous 1320 : joueur simulé (`weakParams`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), probabilité de coup quelconque qui baisse avec l'Elo. Vérifié par `npm run test:ladder`.
+- Sous 1320 : joueur simulé (`weakParams`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), probabilité de coup quelconque qui baisse avec l'Elo. **Ancré sur Stockfish UCI_Elo 1320 à 700 ms** (`tests/ladder/anchor.test.ts`) : le point 1320 y marque 5/10, le point 1200 4/10 (attendu 3,3), le point 1000 2,5/10 (attendu 1,3). L'échelle `tests/ladder/bot-ladder.test.ts` vérifie que chaque bot bat le précédent (de 250 à 1800). Petits échantillons : c'est un ordre vérifié et un ancrage approximatif, pas une mesure fine. Une première version, plus forte d'environ 300 à 400 points, a été corrigée grâce à ces tests.
 - Ouvertures préférées par bot (`book`), temps « humain » d'au moins 0,75 s.
 
 ## Comportements chess.com à conserver
