@@ -1,5 +1,5 @@
 import next from 'eslint-config-next';
-export default [
+const config = [
   ...next,
   {
     rules: {
@@ -9,3 +9,5 @@ export default [
   },
   { ignores: ['legacy/**', 'public/**', '.next/**', 'playwright-report/**', 'test-results/**', 'next-env.d.ts'] },
 ];
+
+export default config;

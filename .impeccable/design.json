@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T12:00:00Z",
+  "title": "Design System: Échiquier école",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "primary", "displayName": "Encre de feuille de partie", "canonical": "#2340b0", "tonalRamp": ["#0f1c4f", "#16296f", "#1b3393", "#2340b0", "#4a63c6", "#7d90d9", "#b3c0ec", "#e2e8fb"] },
+      "ink-hover": { "role": "primary", "displayName": "Encre appuyée", "canonical": "#1b3393" },
+      "ink-tint": { "role": "primary", "displayName": "Teinte d'encre", "canonical": "#e2e8fb" },
+      "on-ink": { "role": "primary", "displayName": "Blanc sur encre", "canonical": "#f4f6fe" },
+      "carbon-yellow": { "role": "secondary", "displayName": "Carbone jaune", "canonical": "#f2d65c", "tonalRamp": ["#5a4a0c", "#86701a", "#b39a2a", "#d9bb3f", "#f2d65c", "#f6e28a", "#f9edb6", "#fcf7e0"] },
+      "carbon-pink": { "role": "secondary", "displayName": "Carbone rose", "canonical": "#ef9fb4", "tonalRamp": ["#5e1f30", "#8a3249", "#b94e69", "#e0738f", "#ef9fb4", "#f4bccb", "#f8d8e1", "#fcf0f3"] },
+      "paper": { "role": "neutral", "displayName": "Papier blanc froid", "canonical": "#f3f5fa", "tonalRamp": ["#131a31", "#283153", "#4f5a7a", "#7a84a3", "#a7b5d8", "#d3daec", "#eaeef8", "#f3f5fa"] },
+      "sheet": { "role": "neutral", "displayName": "Feuille", "canonical": "#fbfcfe" },
+      "sheet-2": { "role": "neutral", "displayName": "Feuille ombrée", "canonical": "#eaeef8" },
+      "rule": { "role": "neutral", "displayName": "Filet", "canonical": "#d3daec" },
+      "rule-strong": { "role": "neutral", "displayName": "Filet appuyé", "canonical": "#a7b5d8" },
+      "text": { "role": "neutral", "displayName": "Texte", "canonical": "#131a31" },
+      "muted": { "role": "neutral", "displayName": "Gris d'encre", "canonical": "#4f5a7a" },
+      "faint": { "role": "neutral", "displayName": "Gris pâle", "canonical": "#7a84a3" },
+      "danger": { "role": "neutral", "displayName": "Rouge d'alerte", "canonical": "#c22f1c", "tonalRamp": ["#4a1109", "#7a1d10", "#a52717", "#c22f1c", "#d9604f", "#e99486", "#f4c4bc", "#fbe6e2"] },
+      "danger-tint": { "role": "neutral", "displayName": "Teinte d'alerte", "canonical": "#fbe6e2" },
+      "ok": { "role": "neutral", "displayName": "Vert de réponse juste", "canonical": "#2d7a3a", "tonalRamp": ["#0f2b14", "#1a4722", "#24622e", "#2d7a3a", "#56995f", "#88ba8e", "#bcdabf", "#e2f2e2"] },
+      "ok-tint": { "role": "neutral", "displayName": "Teinte juste", "canonical": "#e2f2e2" },
+      "square-light": { "role": "neutral", "displayName": "Case claire encre", "canonical": "#e8ecf5" },
+      "square-dark": { "role": "neutral", "displayName": "Case foncée encre", "canonical": "#8195c3" },
+      "night-paper": { "role": "neutral", "displayName": "Nuit d'encre", "canonical": "#0d1120" },
+      "night-sheet": { "role": "neutral", "displayName": "Feuille de nuit", "canonical": "#141a2d" },
+      "night-rail": { "role": "neutral", "displayName": "Rail de nuit", "canonical": "#121836" },
+      "night-ink": { "role": "primary", "displayName": "Encre de nuit (texte)", "canonical": "#a5b6ff" },
+      "night-ink-fill": { "role": "primary", "displayName": "Encre de nuit (remplissage)", "canonical": "#3a57dc" }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Titre de page", "purpose": "Un h1 par page (26 px sur téléphone, 30 px dès 640 px), suivi d'une phrase. Pas de surtitre." },
+      "title": { "displayName": "Titre", "purpose": "Noms des joueurs, titres de panneaux, coups de la feuille de partie." },
+      "body": { "displayName": "Texte", "purpose": "Texte courant, coach, leçons." },
+      "label": { "displayName": "En-tête de colonne", "purpose": "Archivo étroit (wdth 78) pour N°, Blancs, Noirs, Résultat et le rail." },
+      "numeral": { "displayName": "Pendule", "purpose": "Chiffres tabulaires gras de la pendule ; tabulaire pour toute valeur comptée." }
+    },
+    "boardThemes": [
+      { "name": "encre", "light": "#e8ecf5", "dark": "#8195c3", "default": true },
+      { "name": "tournoi", "light": "#ebecd0", "dark": "#739552" },
+      { "name": "bois", "light": "#f0d9b5", "dark": "#b58863" },
+      { "name": "ardoise", "light": "#d9dde3", "dark": "#6f7d8c" },
+      { "name": "carbone", "light": "#f3f1e6", "dark": "#c8a7b2" }
+    ],
+    "productConstraints": {
+      "moveGrades": {
+        "source": "src/lib/review.ts GRADES",
+        "note": "Couleurs de notation de chess.com, imposées par le produit, pas par le monde. Toujours avec le symbole.",
+        "values": { "Brillant": "#1baca6", "Très bon": "#5c8bb0", "Meilleur": "#81b64c", "Excellent": "#96bc4b", "Bon": "#97af8b", "Théorie": "#a88865", "Imprécision": "#f0c15c", "Erreur": "#ffa459", "Occasion manquée": "#ff7769", "Gaffe": "#fa412d" }
+      },
+      "arrows": { "red": "#e0533d", "green": "#4f9a2f", "blue": "#3f7fd6", "yellow": "#e9b42a" }
+    },
+    "shadows": [
+      { "name": "lift", "value": "0 2px 6px rgb(20 33 90 / 0.12), 0 12px 32px rgb(20 33 90 / 0.14)", "purpose": "Couches flottantes uniquement : dialogues, infobulles, notification, sélecteur de promotion." },
+      { "name": "lift-dark", "value": "0 2px 6px rgb(0 0 0 / 0.5), 0 12px 32px rgb(0 0 0 / 0.45)", "purpose": "Même rôle en thème nuit." },
+      { "name": "held-piece", "value": "drop-shadow(0 6px 8px rgb(0 0 0 / 0.28))", "purpose": "Pièce tenue pendant un glisser (filter), avec échelle 1,08." }
+    ],
+    "motion": [
+      { "name": "control", "value": "150ms", "purpose": "Transitions de couleur des boutons ; pression à 98 %." },
+      { "name": "piece-slide", "value": "200ms", "purpose": "Glissement des pièces, interruptible." },
+      { "name": "stamp-in", "value": "380ms cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "Tampon du résultat, seul moment animé décoratif." },
+      { "name": "hint-pulse", "value": "1.2s ease-in-out infinite", "purpose": "Case d'indice qui pulse." },
+      { "name": "reduced-motion", "value": "0.01ms", "purpose": "Tout est coupé sous prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px", "purpose": "Rail d'encre à gauche et scène à deux colonnes ; en dessous, barre d'onglets." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale d'un groupe, à l'encre.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Nouvelle partie</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 6px; font-family: var(--font-archivo, Archivo, system-ui, sans-serif); font-size: 15px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms, transform 150ms; } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 2px solid var(--ink, #2340b0); outline-offset: 2px; } .ds-btn-primary { background: var(--ink-fill, #2340b0); color: var(--on-ink, #f4f6fe); } .ds-btn-primary:hover { background: var(--ink-hover, #1b3393); }"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Action par défaut : feuille bordée du filet appuyé, passe à l'encre au survol.",
+      "html": "<button class=\"ds-btn2\">Reprendre</button>",
+      "css": ".ds-btn2 { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 6px; font-family: var(--font-archivo, Archivo, system-ui, sans-serif); font-size: 15px; font-weight: 600; background: var(--sheet, #fbfcfe); color: var(--text, #131a31); border: 1px solid var(--rule-strong, #a7b5d8); cursor: pointer; transition: border-color 150ms, color 150ms, transform 150ms; } .ds-btn2:hover { border-color: var(--ink, #2340b0); color: var(--ink, #2340b0); } .ds-btn2:active { transform: scale(0.98); } .ds-btn2:focus-visible { outline: 2px solid var(--ink, #2340b0); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bouton danger",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Abandonner, effacer : texte rouge sur feuille.",
+      "html": "<button class=\"ds-btn-danger\">Abandonner</button>",
+      "css": ".ds-btn-danger { height: 44px; padding: 0 16px; border-radius: 6px; font-family: var(--font-archivo, Archivo, system-ui, sans-serif); font-size: 15px; font-weight: 600; background: var(--sheet, #fbfcfe); color: var(--danger, #c22f1c); border: 1px solid var(--rule-strong, #a7b5d8); cursor: pointer; transition: border-color 150ms; } .ds-btn-danger:hover { border-color: var(--danger, #c22f1c); } .ds-btn-danger:focus-visible { outline: 2px solid var(--ink, #2340b0); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sélecteur segmenté",
+      "kind": "chip",
+      "refersTo": "segmented-selected",
+      "description": "Choix exclusif (couleur, cadence, profondeur).",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Couleur\"><button role=\"radio\" aria-checked=\"true\">Blancs</button><button role=\"radio\" aria-checked=\"false\">Au hasard</button><button role=\"radio\" aria-checked=\"false\">Noirs</button></div>",
+      "css": ".ds-seg { display: inline-flex; padding: 2px; border-radius: 6px; border: 1px solid var(--rule-strong, #a7b5d8); background: var(--sheet-2, #eaeef8); font-family: var(--font-archivo, Archivo, system-ui, sans-serif); } .ds-seg button { height: 36px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: var(--muted, #4f5a7a); font-size: 14px; font-weight: 600; cursor: pointer; transition: color 150ms; } .ds-seg button:hover { color: var(--text, #131a31); } .ds-seg button[aria-checked='true'] { background: var(--sheet, #fbfcfe); color: var(--ink, #2340b0); box-shadow: inset 0 0 0 1px var(--rule-strong, #a7b5d8); } .ds-seg button:focus-visible { outline: 2px solid var(--ink, #2340b0); outline-offset: 2px; }"
+    },
+    {
+      "name": "Panneau",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Feuille posée sur le papier : filet, rayon 8 px, aucune ombre.",
+      "html": "<section class=\"ds-panel\"><h2>Exercice du jour</h2><p>Les Blancs jouent et gagnent du matériel.</p></section>",
+      "css": ".ds-panel { background: var(--sheet, #fbfcfe); border: 1px solid var(--rule, #d3daec); border-radius: 8px; padding: 16px; color: var(--text, #131a31); font-family: var(--font-archivo, Archivo, system-ui, sans-serif); font-size: 15px; line-height: 1.5; } .ds-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; } .ds-panel p { margin: 0; color: var(--muted, #4f5a7a); }"
+    },
+    {
+      "name": "Rail d'encre",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "Navigation principale dès 1024 px ; devient barre d'onglets sur téléphone.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\" aria-current=\"page\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M218.83 103.77l-80-75.48a1.14 1.14 0 0 1-.11-.11 16 16 0 0 0-21.53 0l-.11.11-79.91 75.48A16 16 0 0 0 32 115.55V208a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16v-48h32v48a16 16 0 0 0 16 16h48a16 16 0 0 0 16-16v-92.45a16 16 0 0 0-5.17-11.78z\"/></svg><span>Accueil</span></a><a href=\"#\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"16\"><rect x=\"40\" y=\"40\" width=\"176\" height=\"176\" rx=\"8\"/></svg><span>Cours</span></a></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: 4px; width: 88px; padding: 12px 8px; background: var(--rail, #2340b0); color: var(--rail-text, #dfe5fb); font-family: var(--font-archivo, Archivo, system-ui, sans-serif); } .ds-rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 11px; font-weight: 500; font-stretch: 78%; transition: background-color 150ms, color 150ms; } .ds-rail a:hover { background: rgb(255 255 255 / 0.08); color: var(--rail-active, #f4f6fe); } .ds-rail a[aria-current='page'] { background: rgb(255 255 255 / 0.15); color: var(--rail-active, #f4f6fe); } .ds-rail a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Feuille de partie",
+      "kind": "custom",
+      "refersTo": "scoresheet-move-active",
+      "description": "Signature : lignes numérotées, colonnes Blancs/Noirs, pastille de notation en marge, case Résultat tamponnée.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-sheet-h\"><span>N°</span><span>Blancs</span><span>Noirs</span></div><div class=\"ds-sheet-r\"><span class=\"n\">1</span><span><button>e4<i style=\"background:#81b64c\">★</i></button></span><span><button>e5</button></span></div><div class=\"ds-sheet-r\"><span class=\"n\">2</span><span><button>Cf3</button></span><span><button aria-current=\"true\">Cc6</button></span></div><div class=\"ds-sheet-f\"><span>Résultat</span><b class=\"ds-stamp\">1 - 0</b></div></div>",
+      "css": ".ds-sheet { width: 320px; border: 1px solid var(--rule, #d3daec); border-radius: 8px; overflow: hidden; background: var(--sheet, #fbfcfe); font-family: var(--font-archivo, Archivo, system-ui, sans-serif); color: var(--text, #131a31); } .ds-sheet-h, .ds-sheet-r { display: grid; grid-template-columns: 2.6rem 1fr 1fr; } .ds-sheet-h { background: var(--sheet-2, #eaeef8); border-bottom: 1px solid var(--rule-strong, #a7b5d8); font-size: 12px; font-weight: 600; font-stretch: 78%; color: var(--muted, #4f5a7a); } .ds-sheet-h span, .ds-sheet-r > span { padding: 2px; } .ds-sheet-h span { padding: 6px 8px; } .ds-sheet-h span + span, .ds-sheet-r > span + span { border-left: 1px solid var(--rule, #d3daec); } .ds-sheet-h span:first-child { text-align: right; } .ds-sheet-r { border-bottom: 1px solid var(--rule, #d3daec); } .ds-sheet-r .n { text-align: right; padding: 4px 8px; font-size: 13px; line-height: 28px; color: var(--faint, #7a84a3); font-variant-numeric: tabular-nums; } .ds-sheet-r button { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-sheet-r button:hover { background: var(--ink-tint, #e2e8fb); } .ds-sheet-r button[aria-current='true'] { background: var(--ink-fill, #2340b0); color: var(--on-ink, #f4f6fe); } .ds-sheet-r button:focus-visible { outline: 2px solid var(--ink, #2340b0); outline-offset: 2px; } .ds-sheet-r i { margin-left: auto; display: grid; place-items: center; min-width: 18px; height: 18px; border-radius: 999px; color: #fff; font-style: normal; font-size: 10px; font-weight: 800; } .ds-sheet-f { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--sheet-2, #eaeef8); border-top: 1px solid var(--rule-strong, #a7b5d8); font-size: 12px; font-weight: 600; font-stretch: 78%; color: var(--muted, #4f5a7a); } .ds-stamp { padding: 0 8px; border: 2px solid var(--ink, #2340b0); border-radius: 3px; color: var(--ink, #2340b0); font-size: 15px; font-weight: 800; font-stretch: 100%; letter-spacing: 0.025em; transform: rotate(-4deg); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Bandeau joueur",
+      "kind": "custom",
+      "description": "Avatar, nom, Elo tabulaire, pendule à l'encre quand elle tourne.",
+      "html": "<div class=\"ds-pbar\"><span class=\"av\">M</span><span class=\"nm\">Mathis <em>(1000)</em></span><span class=\"clk\">4:32</span></div>",
+      "css": ".ds-pbar { display: flex; align-items: center; gap: 10px; height: 48px; width: 360px; font-family: var(--font-archivo, Archivo, system-ui, sans-serif); color: var(--text, #131a31); } .ds-pbar .av { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; background: var(--ink-tint, #e2e8fb); color: var(--ink, #2340b0); font-weight: 700; font-size: 15px; } .ds-pbar .nm { flex: 1; font-size: 15px; font-weight: 600; } .ds-pbar em { font-style: normal; font-weight: 400; font-size: 14px; color: var(--muted, #4f5a7a); font-variant-numeric: tabular-nums; } .ds-pbar .clk { padding: 4px 10px; border-radius: 6px; background: var(--ink-fill, #2340b0); color: var(--on-ink, #f4f6fe); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La feuille de partie du club",
+    "overview": "L'application se lit comme la feuille de partie FFE qu'un joueur de club remplit à la table : papier blanc froid, filets bleutés, encre bleue au stylo. L'encre porte la navigation (le rail), l'action principale et la sélection, rien d'autre. Les états du jeu empruntent aux copies carbone : jaune pour le dernier coup, rose pour les prémouvements. La liste des coups n'est pas une liste, c'est une feuille réglée avec ses colonnes N°, Blancs, Noirs et sa case Résultat qu'un tampon vient remplir en fin de partie.\n\nLa densité est celle d'un outil d'entraînement, pas d'une vitrine : l'échiquier prend toute la hauteur disponible, le panneau latéral empile bulle du bot, note du coach, feuille de partie et commandes. Le monde refuse le gris anthracite et le vert de la catégorie ; seules les couleurs de notation des coups, imposées par le produit, reprennent celles de chess.com. Le thème sombre est une nuit d'encre, pas un gris neutre.",
+    "keyCharacteristics": [
+      "Une couleur par fonction : encre = action et sélection, carbone jaune = dernier coup, carbone rose = prémouvement, rouge = danger.",
+      "Feuilles plates sur papier, séparées par des filets, sans ombre au repos.",
+      "Archivo partout, en largeur étroite pour les en-têtes de colonnes, chiffres tabulaires pour tout ce qui se compte.",
+      "Rectangles à petits rayons (3 à 8 px).",
+      "Un seul moment animé décoratif : le tampon du résultat."
+    ],
+    "rules": [
+      { "name": "The One Ink Rule", "body": "L'encre n'apparaît que sur le rail, l'action principale d'un groupe, la sélection et le focus. Si deux boutons pleins à l'encre se côtoient, l'un des deux est secondaire.", "section": "colors" },
+      { "name": "The Carbon Copy Rule", "body": "Le jaune signifie « dernier coup », le rose signifie « prémouvement ». Ils ne servent jamais de décoration ni d'accent de marque.", "section": "colors" },
+      { "name": "The Symbol Rule", "body": "Une couleur de notation s'affiche toujours avec son symbole (!!, !, ★, ✓, ◆, ?!, ?, ✕, ??) et son nom accessible, jamais seule.", "section": "colors" },
+      { "name": "The Form Header Rule", "body": "La largeur étroite est réservée aux en-têtes de colonnes et aux libellés du rail, comme sur un formulaire imprimé. Le texte courant reste en largeur normale.", "section": "typography" },
+      { "name": "The Tabular Rule", "body": "Un chiffre qui peut changer ou s'aligner en colonne est tabulaire.", "section": "typography" },
+      { "name": "The Flat Sheet Rule", "body": "Un panneau posé sur la page n'a pas d'ombre. Seul ce qui recouvre autre chose (dialogue, infobulle, pièce en main) en reçoit une.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do réserver l'encre (#2340b0) au rail, à l'action principale, à la sélection et au focus.",
+      "Do marquer le dernier coup en carbone jaune et les prémouvements en carbone rose, et nulle part ailleurs.",
+      "Do séparer les feuilles du papier par un filet de 1 px et une teinte, sans ombre.",
+      "Do utiliser les chiffres tabulaires pour Elo, pendules, numéros de coups et pourcentages.",
+      "Do garder les couleurs de notation exactes de `GRADES` et toujours avec leur symbole.",
+      "Do tenir 44 px minimum pour toute cible tactile et vérifier à 360 px."
+    ],
+    "donts": [
+      "Don't utiliser de gris anthracite ni le vert chess.com comme couleur d'interface ; le vert ne vient que des notations, des flèches, du thème d'échiquier Tournoi et de la réponse juste (ok).",
+      "Don't mettre d'ombre sur un panneau posé ; l'ombre est réservée aux couches flottantes.",
+      "Don't dépasser 8 px de rayon sur un conteneur posé dans la page.",
+      "Don't ajouter de surtitre au-dessus d'un titre de page : un h1 et une phrase.",
+      "Don't animer pour décorer : le tampon du résultat est le seul moment animé décoratif."
+    ]
+  }
+}
