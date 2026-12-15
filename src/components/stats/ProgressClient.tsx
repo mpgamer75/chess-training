@@ -11,6 +11,7 @@ import { BAD_GRADES, GRADES, GRADE_ORDER } from '@/lib/review';
 import { formatDate, OUTCOME_LABEL } from '@/lib/gameFacts';
 import { useProgress } from '@/lib/client/progress';
 import { LESSONS } from '@/content/lessons';
+import { BOTS } from '@/lib/bots';
 import { OPENINGS } from '@/content/openings';
 import { Board, type BoardMove } from '@/components/board/Board';
 import { Button, PageHeader, Panel } from '@/components/ui/controls';
@@ -45,15 +46,11 @@ export function ProgressClient() {
         <Fig label="Score" value={s.scorePct != null ? `${s.scorePct} %` : '-'} sub="victoire 1, nulle ½" />
         <Fig label="Précision récente" value={s.recentAcc != null ? `${s.recentAcc.toFixed(1).replace('.', ',')} %` : '-'} sub="20 dernières analysées" />
         <Fig label="Niveau estimé" value={s.level ?? '-'} sub={s.level ? 'score ≥ 50 % sur 3 parties' : 'joue 3 parties contre un bot'} />
-        <Fig label="Exercices" value={progress.puzzleRating} sub={`${lessonsDone} leçon${lessonsDone > 1 ? 's' : ''} terminée${lessonsDone > 1 ? 's' : ''}`} />
+        <Fig label="Classement exercices" value={progress.puzzleRating} sub={`${lessonsDone} leçon${lessonsDone > 1 ? 's' : ''} terminée${lessonsDone > 1 ? 's' : ''}`} />
       </dl>
 
       {s.games === 0 ? (
-        <Panel className="grid place-items-center gap-3 px-6 py-12 text-center">
-          <p className="text-lg font-semibold">Pas encore de parties</p>
-          <p className="max-w-[46ch] text-muted">Joue quelques parties contre les bots et lance leur revue : cette page montrera ta précision, tes résultats par niveau et les erreurs à travailler.</p>
-          <Link href="/jouer" className="inline-flex h-11 items-center rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">Jouer une partie</Link>
-        </Panel>
+        <EmptyGrid />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel className="p-4 lg:col-span-2">
@@ -141,6 +138,42 @@ export function ProgressClient() {
         </div>
       )}
     </div>
+  );
+}
+
+/** État vide : la grille du club, prête à se remplir. */
+function EmptyGrid() {
+  const rows = BOTS.filter((b) => b.elo <= 1800);
+  return (
+    <Panel className="overflow-hidden">
+      <div className="flex flex-wrap items-end justify-between gap-3 p-4 pb-3">
+        <div>
+          <h2 className="font-semibold">Grille contre les bots</h2>
+          <p className="text-sm text-muted">Chaque partie s&apos;inscrit ici : 1 victoire, ½ nulle, 0 défaite. Ta précision et tes erreurs apparaissent après la revue.</p>
+        </div>
+        <Link href="/jouer" className="inline-flex h-11 items-center rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">Jouer une partie</Link>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-[15px]">
+          <thead>
+            <tr className="border-y border-rule-strong bg-sheet-2 text-[12px] text-muted condensed">
+              <th scope="col" className="px-4 py-1.5 text-left font-semibold">Bot</th>
+              <th scope="col" className="px-2 py-1.5 text-left font-semibold">Résultats</th>
+              <th scope="col" className="px-4 py-1.5 text-right font-semibold">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.id} className="border-b border-rule last:border-0">
+                <th scope="row" className="px-4 py-2 text-left font-semibold">{b.name} <span className="font-normal text-muted tabular">{b.elo}</span></th>
+                <td className="px-2 py-2"><span className="flex gap-0.5">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="h-7 w-7 rounded-[3px] border border-dashed border-rule" />)}</span></td>
+                <td className="px-4 py-2 text-right text-faint">-</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 

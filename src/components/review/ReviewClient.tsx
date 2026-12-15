@@ -263,7 +263,7 @@ export function ReviewClient({ id }: { id: string }) {
             </>
           )}
 
-          <Scoresheet className="max-h-[320px] min-h-[200px] flex-1 lg:max-h-none" sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />
+          <Scoresheet className="min-h-[220px] lg:min-h-[340px] lg:flex-1" players={{ white: game.white, black: game.black, meta: [game.opening, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />
           <div className="hidden items-center gap-2 lg:flex">
             <NavButtons ply={ply} total={sans.length} onNav={nav} />
             <button type="button" onClick={() => setFlipped((f) => !f)} aria-label="Retourner l'échiquier" className="grid h-11 w-12 shrink-0 place-items-center rounded-md border border-rule bg-sheet text-muted hover:border-ink hover:text-ink"><ArrowsClockwise size={18} /></button>

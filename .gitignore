@@ -12,3 +12,5 @@ test-results/
 playwright-report/
 .impeccable/review/
 .impeccable/mocks/
+anchor-results.txt
+ladder-results.txt

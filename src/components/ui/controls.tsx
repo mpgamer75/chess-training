@@ -5,7 +5,7 @@ import { forwardRef } from 'react';
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'md' | 'lg' | 'sm' };
 
 const VARIANT = {
-  primary: 'bg-ink-fill text-on-ink hover:bg-ink-hover shadow-[0_1px_0_rgb(0_0_0/0.12)]',
+  primary: 'bg-ink-fill text-on-ink hover:bg-ink-hover',
   secondary: 'bg-sheet text-text border border-rule-strong hover:border-ink hover:text-ink',
   ghost: 'text-muted hover:bg-sheet-2 hover:text-text',
   danger: 'bg-sheet text-danger border border-rule-strong hover:border-danger',
@@ -28,7 +28,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     <div role="radiogroup" aria-label={label} className={`inline-flex rounded-md border border-rule-strong bg-sheet-2 p-0.5 ${className}`}>
       {options.map((o) => (
         <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`h-9 min-w-11 flex-1 rounded-[4px] px-3 text-sm font-semibold whitespace-nowrap transition-colors ${o.value === value ? 'bg-sheet text-ink shadow-[0_1px_2px_rgb(20_33_90/0.15)]' : 'text-muted hover:text-text'}`}>
+          className={`h-9 min-w-11 flex-1 rounded-[4px] px-3 text-sm font-semibold whitespace-nowrap transition-colors ${o.value === value ? 'bg-sheet text-ink ring-1 ring-rule-strong' : 'text-muted hover:text-text'}`}>
           {o.label}
         </button>
       ))}

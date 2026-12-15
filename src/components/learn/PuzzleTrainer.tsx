@@ -59,8 +59,8 @@ function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedC
       <aside className="flex flex-col gap-3 px-3 pb-8 lg:px-0">
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Classement" value={rating} extra={delta != null ? <span className={delta >= 0 ? 'text-ok' : 'text-danger'}>{delta >= 0 ? '+' : ''}{delta}</span> : null} />
-          <Stat label="Série" value={streak} icon={<Fire size={16} weight="fill" className="text-[#e07a2f]" />} />
-          <Stat label="Record" value={best} icon={<Trophy size={16} weight="fill" className="text-[#c99a1e]" />} />
+          <Stat label="Série" value={streak} icon={<Fire size={16} weight="fill" className="text-ink" />} />
+          <Stat label="Record" value={best} icon={<Trophy size={16} weight="fill" className="text-ink" />} />
         </div>
         <Panel className="p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 text-sm text-muted">
@@ -73,7 +73,7 @@ function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedC
         <Button variant={done ? 'primary' : 'secondary'} size="lg" onClick={onNext}>{done ? 'Exercice suivant' : 'Passer cet exercice'}<ArrowRight size={18} /></Button>
         <label className="grid gap-1.5 text-sm font-semibold text-muted">
           Thème
-          <select value={theme} onChange={(e) => setTheme(e.target.value)} className="h-11 rounded-md border border-rule-strong bg-sheet px-3 text-[15px] font-medium text-text outline-none focus:border-ink">
+          <select value={theme} onChange={(e) => setTheme(e.target.value)} className="h-11 rounded-md border border-rule-strong bg-sheet px-3 text-[15px] font-medium text-text accent-[var(--ink-fill)] outline-none focus:border-ink">
             {THEMES.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>

@@ -56,8 +56,7 @@ export function LessonPlayer({ lesson, next }: { lesson: Lesson; next?: { id: st
           ))}
         </ol>
         <Panel className="p-4 sm:p-5">
-          <p className="text-sm font-medium text-muted">Étape {idx + 1} sur {total}</p>
-          <h2 className="mt-0.5 text-lg font-semibold">{step.title}</h2>
+          <h2 className="flex items-baseline justify-between gap-3 text-lg font-semibold">{step.title}<span className="shrink-0 text-sm font-medium text-muted tabular">{idx + 1} / {total}</span></h2>
           {panel}
         </Panel>
         <div className="flex gap-2">

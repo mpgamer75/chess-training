@@ -18,6 +18,8 @@ export interface PlayerBarProps {
   hue?: number;
   initials?: string;
   thinking?: boolean;
+  /** Courte phrase du bot, affichée sous son nom sur téléphone. */
+  note?: string | null;
 }
 
 export function formatClock(ms: number) {
@@ -26,11 +28,11 @@ export function formatClock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, clockRunning, kind, hue = 220, initials, thinking }: PlayerBarProps) {
+export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, clockRunning, kind, initials, thinking, note }: PlayerBarProps) {
   const sorted = [...taken].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   return (
     <div className="flex h-12 items-center gap-2.5">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[15px] font-bold text-white" style={{ background: kind === 'bot' ? `oklch(0.52 0.13 ${hue})` : 'var(--ink-fill)' }} aria-hidden>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[15px] font-bold text-white" style={{ background: kind === 'bot' ? 'var(--ink-tint)' : 'var(--ink-fill)', color: kind === 'bot' ? 'var(--ink)' : 'var(--on-ink)' }} aria-hidden>
         {initials ?? (kind === 'bot' ? <Robot size={22} weight="fill" /> : <User size={22} weight="fill" />)}
       </span>
       <div className="min-w-0 flex-1">
@@ -46,6 +48,7 @@ export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, cl
             ))}
           </span>
           {advantage > 0 && <span className="ml-1 text-[13px] font-semibold text-muted tabular">+{advantage}</span>}
+          {note && <span className="ml-2 truncate text-[13px] text-muted lg:hidden" aria-live="polite">« {note} »</span>}
         </div>
       </div>
       {clockMs != null && (

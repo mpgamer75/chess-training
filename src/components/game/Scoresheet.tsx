@@ -17,9 +17,11 @@ export interface ScoresheetProps {
   firstMoveNumber?: number;
   minRows?: number;
   className?: string;
+  /** En-tête de la feuille : joueurs et informations de la partie. */
+  players?: { white: string; black: string; meta?: string };
 }
 
-export function Scoresheet({ sans, current, onSelect, grades, result, blackStarts = false, firstMoveNumber = 1, minRows = 8, className = '' }: ScoresheetProps) {
+export function Scoresheet({ sans, current, onSelect, grades, result, blackStarts = false, firstMoveNumber = 1, minRows = 8, className = '', players }: ScoresheetProps) {
   const box = useRef<HTMLDivElement>(null);
   const offset = blackStarts ? 1 : 0;
   const rows = Math.max(minRows, Math.ceil((sans.length + offset) / 2));
@@ -53,6 +55,15 @@ export function Scoresheet({ sans, current, onSelect, grades, result, blackStart
 
   return (
     <div className={`flex min-h-0 flex-col overflow-hidden rounded-lg border border-rule bg-sheet ${className}`}>
+      {players && (
+        <div className="border-b border-rule">
+          <div className="grid grid-cols-2 text-[13px]">
+            <div className="min-w-0 px-3 py-1.5"><span className="block text-[11px] font-semibold text-muted condensed">Blancs</span><span className="block truncate font-semibold">{players.white}</span></div>
+            <div className="min-w-0 border-l border-rule px-3 py-1.5"><span className="block text-[11px] font-semibold text-muted condensed">Noirs</span><span className="block truncate font-semibold">{players.black}</span></div>
+          </div>
+          {players.meta && <p className="truncate border-t border-rule px-3 py-1 text-[12px] text-muted">{players.meta}</p>}
+        </div>
+      )}
       <div className="grid grid-cols-[2.6rem_1fr_1fr] border-b border-rule-strong bg-sheet-2 text-[12px] font-semibold text-muted condensed">
         <span className="px-2 py-1.5 text-right">N°</span>
         <span className="border-l border-rule px-2 py-1.5">Blancs</span>

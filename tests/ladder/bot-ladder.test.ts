@@ -1,6 +1,7 @@
 // Échelle des bots : des parties entre bots voisins, couleurs alternées. Le plus fort doit marquer plus de la moitié des points.
 // Long (plusieurs minutes) : npm run test:ladder. LADDER_GAMES règle le nombre de parties par paire.
 import { describe, expect, it, afterAll } from 'vitest';
+import { appendFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
 import { findBot, pickBotMove, type Bot } from '@/lib/bots';
 import { tryMove, uciToMove } from '@/lib/chess';
@@ -34,7 +35,7 @@ describe('échelle des bots', () => {
         const w = await play(strongWhite ? strong : weak, strongWhite ? weak : strong);
         strongPts += strongWhite ? w : 1 - w;
       }
-      console.log(`${strong.name} (${strong.elo}) contre ${weak.name} (${weak.elo}) : ${strongPts} / ${GAMES}`);
+      appendFileSync(process.env.LADDER_OUT ?? 'ladder-results.txt', `${strong.name} (${strong.elo}) contre ${weak.name} (${weak.elo}) : ${strongPts} / ${GAMES}\n`);
       expect(strongPts).toBeGreaterThan(GAMES / 2);
     });
   }

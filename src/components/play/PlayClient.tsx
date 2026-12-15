@@ -12,6 +12,7 @@ import { EvalBar } from '@/components/game/EvalBar';
 import { Button, Segmented, Panel } from '@/components/ui/controls';
 import { useSettings } from '@/lib/client/settings';
 import { GRADES, BAD_GRADES } from '@/lib/review';
+import { fr } from '@/lib/chess';
 import { useBotGame, type GameConfig, type TimeControl } from './useBotGame';
 import { useKeyNav } from '@/components/game/useKeyNav';
 
@@ -20,7 +21,7 @@ const PREF = 'ee.play.v2';
 
 function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   return (
-    <span className="grid shrink-0 place-items-center rounded-md font-bold text-white" style={{ width: size, height: size, background: `oklch(0.52 0.13 ${bot.hue})`, fontSize: size * 0.36 }} aria-hidden>
+    <span className="grid shrink-0 place-items-center rounded-md font-bold text-white" style={{ width: size, height: size, background: 'var(--ink-tint)', color: 'var(--ink)', fontSize: size * 0.36 }} aria-hidden>
       {bot.initials}
     </span>
   );
@@ -158,11 +159,20 @@ export function PlayClient() {
         clockMs={g.clock(side)}
         clockRunning={g.clockRunning(side)}
         thinking={isBot && g.thinking}
+        note={isBot ? g.botSay : null}
       />
     );
   };
   const topSide = orientation === 'w' ? 'b' : 'w';
   const coach = g.coach;
+  const tools = (
+    <div className="grid grid-cols-4 gap-2">
+      <ToolButton label="Indice" onClick={g.askHint} disabled={!!g.result || g.turn !== g.human}><Lightbulb size={20} /></ToolButton>
+      <ToolButton label="Reprendre" onClick={g.takeback} disabled={!!g.result || g.sans.length === 0}><ArrowCounterClockwise size={20} /></ToolButton>
+      <ToolButton label="Retourner" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={20} /></ToolButton>
+      <ToolButton label="Abandonner" onClick={g.resign} disabled={!!g.result || g.sans.length < 1}><Flag size={20} /></ToolButton>
+    </div>
+  );
   const bestArrow = showBest && coach?.best ? [[coach.best.slice(0, 2), coach.best.slice(2, 4), 'g'] as [string, string, 'g'], [coach.played.slice(0, 2), coach.played.slice(2, 4), 'r'] as [string, string, 'r']] : [];
   // La pastille de la note reste sur la case d'arrivée tant que l'on regarde la position après ce coup.
   const badge = coach && g.ply === coach.ply + 1 ? { square: coach.played.slice(2, 4), grade: coach.grade } : null;
@@ -191,13 +201,14 @@ export function PlayClient() {
         />
       }
       below={
-        <div className="flex items-center justify-between gap-2 lg:hidden">
+        <div className="grid gap-2 lg:hidden">
+          {tools}
           <NavButtons ply={g.ply} total={g.sans.length} onNav={nav} />
         </div>
       }
       panel={
         <>
-          <Panel className="p-4">
+          <Panel className="hidden p-4 lg:block">
             <div className="flex gap-3">
               <BotAvatar bot={bot} size={44} />
               <div className="min-w-0 flex-1">
@@ -230,7 +241,7 @@ export function PlayClient() {
                 <div className="flex items-start gap-3">
                   <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-sm font-extrabold text-white" style={{ background: GRADES[coach.grade].color }}>{GRADES[coach.grade].symbol}</span>
                   <div className="min-w-0">
-                    <p className="font-semibold">{GRADES[coach.grade].name}</p>
+                    <p className="font-semibold"><span className="tabular">{Math.floor(coach.ply / 2) + 1}{coach.ply % 2 ? '…' : '.'} {fr(g.sans[coach.ply] ?? '')}</span> : {GRADES[coach.grade].name.toLowerCase()}</p>
                     <p className="text-[15px] text-muted">{coach.text}</p>
                     {BAD_GRADES.includes(coach.grade) && coach.best && (
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -246,17 +257,12 @@ export function PlayClient() {
 
           {g.message && <p className="rounded-md bg-carbon-p/30 px-3 py-2 text-[15px]" role="status">{g.message}</p>}
 
-          <Scoresheet className="max-h-[280px] min-h-[200px] flex-1 lg:max-h-none" sans={g.sans} current={g.ply} onSelect={nav} grades={g.grades} result={g.result?.result} blackStarts={g.startFen.split(' ')[1] === 'b'} />
+          <Scoresheet className="max-h-[300px] min-h-[200px] flex-1 lg:max-h-none" players={{ white: g.human === 'w' ? 'Toi' : `${bot.name} (${bot.elo})`, black: g.human === 'b' ? 'Toi' : `${bot.name} (${bot.elo})`, meta: `Partie contre un bot · ${config.time ? config.time.label : 'sans pendule'}` }} sans={g.sans} current={g.ply} onSelect={nav} grades={g.grades} result={g.result?.result} blackStarts={g.startFen.split(' ')[1] === 'b'} />
 
           <div className="hidden items-center justify-between lg:flex">
             <NavButtons ply={g.ply} total={g.sans.length} onNav={nav} />
           </div>
-          <div className="grid grid-cols-4 gap-2">
-            <ToolButton label="Indice" onClick={g.askHint} disabled={!!g.result || g.turn !== g.human}><Lightbulb size={20} /></ToolButton>
-            <ToolButton label="Reprendre" onClick={g.takeback} disabled={!!g.result || g.sans.length === 0}><ArrowCounterClockwise size={20} /></ToolButton>
-            <ToolButton label="Retourner" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={20} /></ToolButton>
-            <ToolButton label="Abandonner" onClick={g.resign} disabled={!!g.result || g.sans.length < 1}><Flag size={20} /></ToolButton>
-          </div>
+          <div className="hidden lg:block">{tools}</div>
           <label className="flex items-center gap-2 text-sm text-muted">
             <input type="checkbox" checked={showEval} onChange={(e) => setShowEval(e.target.checked)} className="h-4 w-4 accent-[var(--ink-fill)]" />
             Afficher la barre d&apos;évaluation

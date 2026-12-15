@@ -1,6 +1,7 @@
 // Calibration du joueur simulé contre l'ancre Stockfish UCI_Elo 1320 (temps réel de partie : 700 ms).
 // PARAMS='{"depth":4,"multipv":5,"temperature":70,"random":0.04}' ANCHOR_GAMES=10 npm run test:ladder -- anchor
 import { it, afterAll } from 'vitest';
+import { appendFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
 import { softmaxPick, type WeakParams } from '@/lib/bots';
 import { moveToUci, tryMove, uciToMove } from '@/lib/chess';
@@ -37,5 +38,5 @@ it(`simulé ${JSON.stringify(P)} contre Stockfish ${ANCHOR}`, async () => {
     const w = c.isCheckmate() ? (c.turn() === 'w' ? 0 : 1) : 0.5;
     pts += simWhite ? w : 1 - w;
   }
-  console.log(`RESULT ${JSON.stringify(P)} vs ${ANCHOR}: ${pts}/${N}`);
+  appendFileSync(process.env.ANCHOR_OUT ?? 'anchor-results.txt', `RESULT ${JSON.stringify(P)} vs ${ANCHOR}: ${pts}/${N}\n`);
 });

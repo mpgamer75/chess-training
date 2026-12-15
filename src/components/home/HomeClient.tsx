@@ -43,29 +43,30 @@ export function HomeClient() {
   return (
     <div className="mx-auto max-w-[1160px] px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="text-[28px] font-bold">Échiquier école</h1>
-      <p className="mb-6 text-muted">Joue, apprends, puis regarde ce que dit la revue.</p>
+      <p className="mb-5 text-muted">Joue, apprends, puis regarde ce que dit la revue.</p>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <Panel className="p-5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Horse size={22} className="text-ink" />Jouer</h2>
+      {/* Bandeau de jeu : on peut lancer une partie sans rien lire d'autre */}
+      <section aria-labelledby="h-play" className="mb-6 rounded-lg bg-ink-tint p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="h-play" className="flex items-center gap-2 text-lg font-semibold"><Horse size={22} className="text-ink" />Jouer</h2>
+          <Link href="/jouer" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink hover:underline">Tous les bots, couleur et cadence<ArrowRight size={14} /></Link>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
           {last && (
-            <Link href={`/jouer?bot=${last.id}&color=r`} className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-ink-fill px-4 py-3.5 text-on-ink hover:bg-ink-hover">
-              <span><span className="block text-sm opacity-80">Revanche</span><span className="block text-lg font-semibold">{last.name} ({last.elo})</span></span>
-              <ArrowRight size={22} weight="bold" />
+            <Link href={`/jouer?bot=${last.id}&color=r`} className="inline-flex h-12 items-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
+              Revanche contre {last.name} ({last.elo})<ArrowRight size={18} weight="bold" />
             </Link>
           )}
-          <p className="mt-4 mb-2 text-sm font-semibold text-muted">{s?.level ? 'Autour de ton niveau' : 'Pour commencer'}</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {suggestions.map((b) => (
-              <Link key={b.id} href={`/jouer?bot=${b.id}&color=r`} className="flex items-center gap-2.5 rounded-lg border border-rule p-2.5 hover:border-ink">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md font-bold text-white" style={{ background: `oklch(0.52 0.13 ${b.hue})` }}>{b.initials}</span>
-                <span className="min-w-0"><span className="block truncate font-semibold">{b.name}</span><span className="block text-sm text-muted tabular">{b.elo}</span></span>
-              </Link>
-            ))}
-          </div>
-          <Link href="/jouer" className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink hover:underline">Tous les bots, couleur et cadence<ArrowRight size={14} /></Link>
-        </Panel>
+          {suggestions.filter((b) => b.id !== last?.id).map((b) => (
+            <Link key={b.id} href={`/jouer?bot=${b.id}&color=r`} className="inline-flex h-12 items-center gap-2 rounded-md border border-rule-strong bg-sheet px-4 font-semibold hover:border-ink">
+              {b.name}<span className="font-normal text-muted tabular">{b.elo}</span>
+            </Link>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-muted">{s?.level ? `Ton niveau estimé : ${s.level}. Les bots proposés sont autour.` : 'Commence par un bot à 600 ou 800 : le niveau estimé apparaîtra après quelques parties.'}</p>
+      </section>
 
+      <div className="grid gap-5 lg:grid-cols-2">
         <Panel className="p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><PuzzlePiece size={22} className="text-ink" />Exercice du jour</h2>
           <Link href="/exercices" className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
@@ -80,39 +81,50 @@ export function HomeClient() {
 
         <Panel className="p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><GraduationCap size={22} className="text-ink" />Continuer le cours</h2>
-          <Link href={`/cours/${continueLesson.id}`} className="mt-3 block rounded-lg border border-rule p-4 hover:border-ink">
-            <span className="text-sm text-muted">{continueLesson.unit} · {continueLesson.level}</span>
-            <span className="block text-lg font-semibold">{continueLesson.title}</span>
-            <span className="block text-[15px] text-muted">{continueLesson.summary}</span>
+          <Link href={`/cours/${continueLesson.id}`} className="group mt-3 block">
+            <span className="block text-lg font-semibold group-hover:text-ink">{continueLesson.title}</span>
+            <span className="block text-sm text-muted">{continueLesson.unit} · {continueLesson.level} · {continueLesson.minutes} min</span>
+            <span className="mt-1 block text-[15px] text-muted">{continueLesson.summary}</span>
+            <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-ink">Ouvrir la leçon<ArrowRight size={14} /></span>
           </Link>
-          <p className="mt-3 text-sm text-muted">{LESSONS.filter((l) => progress.lessons[l.id]?.done).length} leçons terminées sur {LESSONS.length}.</p>
+          <p className="mt-3 border-t border-rule pt-3 text-sm text-muted">{LESSONS.filter((l) => progress.lessons[l.id]?.done).length} leçons terminées sur {LESSONS.length}.</p>
         </Panel>
 
-        <Panel className="overflow-hidden">
-          <div className="flex items-center justify-between p-5 pb-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold"><ChartLineUp size={22} className="text-ink" />Dernières parties</h2>
-            <Link href="/stats" className="text-sm font-semibold text-ink hover:underline">Progrès</Link>
+        <section aria-labelledby="h-games" className="overflow-hidden rounded-lg border border-rule bg-sheet lg:col-span-2">
+          <div className="flex items-center justify-between px-5 pt-4 pb-3">
+            <h2 id="h-games" className="flex items-center gap-2 text-lg font-semibold"><ChartLineUp size={22} className="text-ink" />Dernières parties</h2>
+            <Link href="/stats" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink hover:underline">Voir les progrès</Link>
           </div>
           {games === null ? <div className="mx-5 mb-5 h-24 animate-pulse rounded-md bg-sheet-2" /> : games.length === 0 ? (
             <p className="px-5 pb-5 text-muted">Aucune partie. Ta première partie contre un bot apparaîtra ici avec sa précision.</p>
           ) : (
-            <ul>
-              {games.slice(0, 5).map((g) => {
-                const o = outcome(g);
-                const a = myAccuracy(g);
-                return (
-                  <li key={g.id} className="border-t border-rule">
-                    <Link href={`/revue/${g.id}${g.analyzed ? '' : '?analyse=1'}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-sheet-2">
-                      <span className={`grid h-8 w-8 place-items-center rounded-md text-sm font-extrabold ${o === 'win' ? 'bg-ok-tint text-ok' : o === 'loss' ? 'bg-danger-tint text-danger' : 'bg-sheet-2 text-muted'}`}>{o ? OUTCOME_SCORE[o] : '?'}</span>
-                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{g.player_color ? `contre ${opponent(g)}` : `${g.white} contre ${g.black}`}</span><span className="block text-[13px] text-muted">{formatDate(g.created_at)}</span></span>
-                      <span className="text-sm font-semibold tabular">{a != null ? `${a.toFixed(1).replace('.', ',')} %` : <span className="font-normal text-faint">à analyser</span>}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <table className="w-full text-[15px]">
+              <thead>
+                <tr className="border-y border-rule-strong bg-sheet-2 text-[12px] text-muted condensed">
+                  <th scope="col" className="w-12 px-3 py-1.5 text-center font-semibold">Pts</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-semibold">Adversaire</th>
+                  <th scope="col" className="hidden px-3 py-1.5 text-left font-semibold sm:table-cell">Date</th>
+                  <th scope="col" className="px-5 py-1.5 text-right font-semibold">Précision</th>
+                </tr>
+              </thead>
+              <tbody>
+                {games.slice(0, 5).map((g) => {
+                  const o = outcome(g);
+                  const a = myAccuracy(g);
+                  const href = `/revue/${g.id}${g.analyzed ? '' : '?analyse=1'}`;
+                  return (
+                    <tr key={g.id} className="border-b border-rule last:border-0 hover:bg-sheet-2">
+                      <td className="px-3 py-2 text-center"><span className={`inline-grid h-7 w-7 place-items-center rounded-[3px] border text-sm font-extrabold ${o === 'win' ? 'border-ink text-ink' : 'border-rule text-muted'}`}>{o ? OUTCOME_SCORE[o] : '?'}</span></td>
+                      <td className="max-w-0 truncate px-3 py-2"><Link href={href} className="font-medium hover:text-ink hover:underline">{g.player_color ? opponent(g) : `${g.white} contre ${g.black}`}</Link></td>
+                      <td className="hidden px-3 py-2 text-muted sm:table-cell">{formatDate(g.created_at)}</td>
+                      <td className="px-5 py-2 text-right font-semibold tabular">{a != null ? `${a.toFixed(1).replace('.', ',')} %` : <Link href={href} className="font-normal text-ink hover:underline">analyser</Link>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
-        </Panel>
+        </section>
       </div>
     </div>
   );
