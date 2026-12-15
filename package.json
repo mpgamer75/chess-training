@@ -1,0 +1,22 @@
+{
+  "name": "echiquier-ecole",
+  "version": "1.0.0",
+  "description": "Échiquier école : apprendre les échecs, jouer contre Stockfish et analyser ses parties (Vercel + Neon).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/api.test.mjs && node tests/data.test.mjs",
+    "dev:local": "npm run build && node scripts/dev-local.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "chess.js": "^0.10.3"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}
