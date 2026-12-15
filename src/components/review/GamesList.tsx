@@ -1,0 +1,195 @@
+'use client';
+// Mes parties : liste, filtres, import PGN, suppression avec annulation.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Chess } from 'chess.js';
+import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop } from '@phosphor-icons/react';
+import { getStore, type GameStore, type GameSummary } from '@/lib/client/store';
+import { Button, PageHeader, Panel, Segmented } from '@/components/ui/controls';
+import { cleanPgn, detectOpening, moveToUci } from '@/lib/chess';
+import { botElo, formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
+
+type Filter = 'all' | 'jouer' | 'import';
+
+export function GamesList() {
+  const router = useRouter();
+  const [store, setStore] = useState<GameStore | null>(null);
+  const [games, setGames] = useState<GameSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [importing, setImporting] = useState(false);
+  const [undo, setUndo] = useState<GameSummary | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await getStore();
+      setStore(s);
+      setGames(await s.list());
+    } catch (e) {
+      setError((e as Error).message);
+      setGames([]);
+    }
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => void load(), [load]);
+
+  const shown = useMemo(() => (games ?? []).filter((g) => filter === 'all' || g.source === filter), [games, filter]);
+
+  const remove = async (g: GameSummary) => {
+    // Suppression différée de 5 s : le temps d'annuler.
+    setGames((l) => l?.filter((x) => x.id !== g.id) ?? null);
+    setUndo(g);
+  };
+  useEffect(() => {
+    if (!undo || !store) return;
+    const t = setTimeout(() => {
+      store.remove(undo.id).catch((e) => setError((e as Error).message));
+      setUndo(null);
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [undo, store]);
+
+  return (
+    <div className="mx-auto max-w-[1100px] px-4 py-6 lg:px-8 lg:py-8">
+      <PageHeader title="Mes parties" lead={store ? (store.kind === 'neon' ? 'Enregistrées dans ta base Neon, avec leur analyse.' : "Enregistrées dans ce navigateur (aucune base configurée). Elles ne suivent pas sur un autre appareil.") : 'Chargement…'}>
+        <div className="flex gap-2">
+          <Button onClick={() => setImporting((v) => !v)} aria-expanded={importing}><UploadSimple size={18} />Importer un PGN</Button>
+        </div>
+      </PageHeader>
+
+      {importing && <ImportPanel onDone={(id) => router.push(`/revue/${id}?analyse=1`)} onCancel={() => setImporting(false)} />}
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Segmented label="Filtrer" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Toutes' }, { value: 'jouer', label: 'Contre les bots' }, { value: 'import', label: 'Importées' }]} />
+        {store && (
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+            {store.kind === 'neon' ? <Database size={16} /> : <Desktop size={16} />}
+            {games?.length ?? 0} partie{(games?.length ?? 0) > 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
+
+      {error && <p role="alert" className="mb-3 rounded-md bg-danger-tint px-3 py-2 text-danger">{error}</p>}
+
+      {games === null ? (
+        <div className="grid gap-2" aria-busy="true">{[0, 1, 2, 3].map((k) => <div key={k} className="h-16 animate-pulse rounded-lg bg-sheet-2" />)}</div>
+      ) : shown.length === 0 ? (
+        <Panel className="grid place-items-center gap-3 px-6 py-12 text-center">
+          <p className="text-lg font-semibold">Aucune partie pour l&apos;instant</p>
+          <p className="max-w-[48ch] text-muted">Joue contre un bot : la partie est enregistrée à la fin, prête pour la revue. Tu peux aussi coller un PGN exporté de chess.com ou de Lichess.</p>
+          <div className="flex gap-2">
+            <Link href="/jouer" className="inline-flex h-11 items-center rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">Jouer une partie</Link>
+            <Button onClick={() => setImporting(true)}>Importer un PGN</Button>
+          </div>
+        </Panel>
+      ) : (
+        <Panel className="overflow-hidden">
+          <ul>
+            {shown.map((g) => {
+              const o = outcome(g);
+              const acc = myAccuracy(g);
+              const elo = botElo(g);
+              return (
+                <li key={g.id} className="flex items-center gap-3 border-b border-rule px-3 py-2.5 last:border-0 sm:px-4">
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-md text-[15px] font-extrabold ${o === 'win' ? 'bg-ok-tint text-ok' : o === 'loss' ? 'bg-danger-tint text-danger' : 'bg-sheet-2 text-muted'}`} aria-label={o ?? 'résultat inconnu'}>
+                    {o ? OUTCOME_SCORE[o] : g.result === '*' ? '*' : '?'}
+                  </span>
+                  <Link href={`/revue/${g.id}`} className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">
+                      {g.player_color ? `contre ${opponent(g)}` : `${g.white} contre ${g.black}`}
+                      {elo == null && g.source === 'import' && <span className="ml-2 rounded-[3px] bg-sheet-2 px-1.5 py-0.5 text-[12px] font-semibold text-muted">importée</span>}
+                    </span>
+                    <span className="block truncate text-sm text-muted">{g.opening ?? 'Ouverture non reconnue'} · {Math.ceil(g.ply_count / 2)} coups · {formatDate(g.created_at)}</span>
+                  </Link>
+                  <span className="hidden w-24 text-right sm:block">
+                    {acc != null ? <><span className="block font-bold tabular">{acc.toFixed(1).replace('.', ',')} %</span><span className="block text-[12px] text-muted">précision</span></> : <span className="text-sm text-faint">non analysée</span>}
+                  </span>
+                  <Link href={`/revue/${g.id}${g.analyzed ? '' : '?analyse=1'}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-ink hover:bg-ink-tint" aria-label={g.analyzed ? 'Voir la revue' : "Lancer l'analyse"}>
+                    <ChartLineUp size={20} />
+                  </Link>
+                  <button type="button" onClick={() => remove(g)} className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-faint hover:bg-danger-tint hover:text-danger" aria-label="Supprimer la partie">
+                    <Trash size={20} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+
+      {undo && (
+        <div role="status" className="fixed inset-x-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-lg bg-[#1b2240] px-4 py-3 text-white shadow-lift lg:bottom-6">
+          <span>Partie supprimée.</span>
+          <button type="button" className="h-9 rounded-md px-3 font-semibold text-[#a5b6ff] hover:bg-white/10" onClick={() => { setGames((l) => (l ? [undo, ...l].sort((a, b) => b.created_at.localeCompare(a.created_at)) : l)); setUndo(null); }}>Annuler</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ImportPanel({ onDone, onCancel }: { onDone: (id: string) => void; onCancel: () => void }) {
+  const [pgn, setPgn] = useState('');
+  const [color, setColor] = useState<'w' | 'b' | 'none'>('w');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const clean = cleanPgn(pgn);
+    const c = new Chess();
+    try {
+      c.loadPgn(clean);
+    } catch {
+      return setError("Ce PGN est illisible. Copie la partie entière depuis l'export chess.com ou Lichess (en-têtes compris).");
+    }
+    const moves = c.history({ verbose: true });
+    if (!moves.length) return setError('Ce PGN ne contient aucun coup.');
+    const h = c.getHeaders();
+    const start = moves[0].before;
+    setBusy(true);
+    try {
+      const store = await getStore();
+      const id = await store.create({
+        source: 'import',
+        white: (h.White || 'Blancs').slice(0, 60),
+        black: (h.Black || 'Noirs').slice(0, 60),
+        player_color: color === 'none' ? null : color,
+        level: null,
+        result: (['1-0', '0-1', '1/2-1/2'].includes(h.Result) ? h.Result : '*') as '1-0',
+        termination: h.Termination?.slice(0, 30) ?? null,
+        opening: (h.Opening ?? detectOpening(moves.map((m) => m.san)))?.slice(0, 120) ?? null,
+        start_fen: start,
+        pgn: clean.slice(0, 20000),
+        moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
+      });
+      onDone(id);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel className="mb-5 p-4">
+      <form onSubmit={submit} className="grid gap-3">
+        <label className="grid gap-1.5 font-medium">
+          PGN de la partie
+          <textarea value={pgn} onChange={(e) => setPgn(e.target.value)} rows={7} required placeholder={'[Event "Live Chess"]\n[White "…"]\n\n1. e4 e5 2. Nf3 …'}
+            className="rounded-md border border-rule-strong bg-paper p-3 font-mono text-sm leading-relaxed outline-none focus:border-ink" />
+          <span className="text-sm font-normal text-muted">Sur chess.com : partie terminée, bouton Partager, onglet PGN, copier. Les horloges et variantes sont ignorées.</span>
+        </label>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-1.5">
+            <span className="text-sm font-semibold text-muted">Je jouais</span>
+            <Segmented label="Je jouais" value={color} onChange={setColor} options={[{ value: 'w', label: 'Blancs' }, { value: 'b', label: 'Noirs' }, { value: 'none', label: 'Aucun' }]} />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onCancel}>Annuler</Button>
+            <Button variant="primary" type="submit" disabled={busy}><DownloadSimple size={18} />{busy ? 'Import…' : 'Importer et analyser'}</Button>
+          </div>
+        </div>
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      </form>
+    </Panel>
+  );
+}

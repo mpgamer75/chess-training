@@ -21,7 +21,7 @@ export function Stage({ top, board, bottom, evalBar, panel, below }: {
         <div className="px-3 lg:px-0">{bottom}</div>
         {below && <div className="px-3 pt-2 lg:px-0">{below}</div>}
       </div>
-      <aside className="flex min-w-0 flex-col gap-3 px-3 pb-6 lg:sticky lg:top-4 lg:h-[calc(100dvh-32px)] lg:px-0 lg:pb-0">{panel}</aside>
+      <aside className="flex min-w-0 flex-col gap-3 px-3 pb-6 *:shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-32px)] lg:overflow-y-auto lg:px-0 lg:pb-1">{panel}</aside>
     </div>
   );
 }
