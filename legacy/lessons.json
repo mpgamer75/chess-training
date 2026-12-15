@@ -1,0 +1,497 @@
+[
+ {
+  "id": "valeurs",
+  "t": "Valeur des pièces",
+  "k": "Bases",
+  "txt": [
+   "Chaque pièce a une valeur approximative en points de pion : pion 1, cavalier 3, fou 3, tour 5, dame 9. Le roi est inestimable.",
+   "Ces chiffres servent à juger les échanges. Donner un fou (3) contre une tour (5), c'est « gagner la qualité ».",
+   "Mais l'activité compte autant : un cavalier centralisé vaut souvent plus qu'une tour enfermée."
+  ],
+  "demo": {
+   "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+   "steps": []
+  },
+  "quiz": {
+   "fen": "4k3/8/8/3q4/8/8/3R4/3RK3 w - - 0 1",
+   "sol": [
+    "Rxd5"
+   ],
+   "goal": "Gagne du matériel : la dame noire est sur la colonne d."
+  }
+ },
+ {
+  "id": "principes",
+  "t": "Les 5 principes de l'ouverture",
+  "k": "Ouverture",
+  "txt": [
+   "1. Contrôler le centre (e4, d4, e5, d5) avec les pions et les pièces.",
+   "2. Développer les pièces mineures (cavaliers puis fous) avant de sortir la dame.",
+   "3. Roquer tôt pour mettre le roi à l'abri et connecter les tours.",
+   "4. Ne pas jouer deux fois la même pièce sans raison.",
+   "5. Ne pas prendre de pions « empoisonnés » si cela coûte du développement."
+  ],
+  "demo": {
+   "fen": "start",
+   "steps": [
+    [
+     "e4",
+     "Un pion au centre : il libère le fou f1 et la dame.",
+     [
+      [
+       "e2",
+       "e4"
+      ]
+     ]
+    ],
+    [
+     "e5",
+     "Les Noirs font de même."
+    ],
+    [
+     "Nf3",
+     "Développement + attaque de e5.",
+     [
+      [
+       "f3",
+       "e5"
+      ]
+     ]
+    ],
+    [
+     "Nc6",
+     "Défense naturelle."
+    ],
+    [
+     "Bc4",
+     "Le fou sort sur une diagonale active vers f7.",
+     [
+      [
+       "c4",
+       "f7"
+      ]
+     ]
+    ],
+    [
+     "Bc5",
+     "Symétrie."
+    ],
+    [
+     "O-O",
+     "Roque : le roi est à l'abri, la tour entre en jeu. Six coups, quatre pièces actives."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+   "sol": [
+    "Nc3"
+   ],
+   "goal": "Joue le coup qui développe une pièce ET défend e4.",
+   "alt": [
+    "Nc3",
+    "d3",
+    "Bd3"
+   ]
+  }
+ },
+ {
+  "id": "dev",
+  "t": "Développement et tempo",
+  "k": "Ouverture",
+  "txt": [
+   "Un « tempo » est un coup. Gagner un tempo, c'est développer une pièce tout en forçant l'adversaire à réagir.",
+   "Exemple type : la dame adverse sort trop tôt, et vous la chassez en développant vos pièces.",
+   "Ici, après 1.e4 d5 2.exd5 Dxd5, le coup 3.Cc3 attaque la dame : les Noirs doivent perdre un temps."
+  ],
+  "demo": {
+   "fen": "start",
+   "steps": [
+    [
+     "e4",
+     ""
+    ],
+    [
+     "d5",
+     "Défense scandinave."
+    ],
+    [
+     "exd5",
+     ""
+    ],
+    [
+     "Qxd5",
+     "La dame est au centre… mais exposée."
+    ],
+    [
+     "Nc3",
+     "Tempo ! Développement avec attaque de la dame.",
+     [
+      [
+       "c3",
+       "d5"
+      ]
+     ]
+    ],
+    [
+     "Qa5",
+     "La dame recule."
+    ],
+    [
+     "d4",
+     "Les Blancs ont deux pièces actives et le centre ; les Noirs ont surtout bougé leur dame."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3",
+   "sol": [
+    "Nc3"
+   ],
+   "goal": "Développe une pièce avec gain de temps sur la dame."
+  }
+ },
+ {
+  "id": "fourchette",
+  "t": "La fourchette",
+  "k": "Tactique",
+  "txt": [
+   "Une pièce attaque deux cibles à la fois. L'adversaire ne peut en sauver qu'une.",
+   "Le cavalier est le roi de la fourchette, car il saute et attaque des cases de couleurs différentes.",
+   "Cherchez les cases d'où votre cavalier toucherait le roi et une pièce lourde."
+  ],
+  "demo": {
+   "fen": "r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1",
+   "steps": [
+    [
+     "Nc7+",
+     "Échec ET attaque de la tour a8.",
+     [
+      [
+       "c7",
+       "e8"
+      ],
+      [
+       "c7",
+       "a8"
+      ]
+     ]
+    ],
+    [
+     "Kd7",
+     "Le roi doit bouger."
+    ],
+    [
+     "Nxa8",
+     "La tour tombe."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "2r3k1/5ppp/8/3N4/8/8/5PPP/6K1 w - - 0 1",
+   "sol": [
+    "Ne7+",
+    "Kf8",
+    "Nxc8"
+   ],
+   "goal": "Trouve la fourchette du cavalier."
+  }
+ },
+ {
+  "id": "clouage",
+  "t": "Le clouage",
+  "k": "Tactique",
+  "txt": [
+   "Une pièce ne peut pas bouger car elle protège une pièce plus importante derrière elle.",
+   "Clouage absolu : derrière, il y a le roi. La pièce clouée n'a légalement pas le droit de bouger.",
+   "Exploitez un clouage en attaquant la pièce clouée une deuxième fois, par exemple avec un pion."
+  ],
+  "demo": {
+   "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+   "steps": [
+    [
+     "Bb5",
+     "Le fou cloue… pas encore : d7 est libre. Mais si le pion d7 bouge, c6 sera cloué au roi.",
+     [
+      [
+       "b5",
+       "e8"
+      ]
+     ]
+    ],
+    [
+     "d6",
+     "Maintenant c6 est cloué : il ne peut plus bouger."
+    ],
+    [
+     "d4",
+     "Les Blancs attaquent le centre pendant que le cavalier est paralysé."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1",
+   "sol": [
+    "d5",
+    "Kd7",
+    "dxc6+"
+   ],
+   "goal": "Le cavalier c6 est cloué : attaque-le avec un pion, il ne peut pas fuir."
+  }
+ },
+ {
+  "id": "enfilade",
+  "t": "L'enfilade",
+  "k": "Tactique",
+  "txt": [
+   "C'est un clouage à l'envers : la pièce de valeur est devant. Elle doit s'écarter et découvre celle qui est derrière.",
+   "Les pièces à longue portée (fou, tour, dame) créent des enfilades.",
+   "Le cas typique : échec au roi, le roi bouge, la dame derrière est perdue."
+  ],
+  "demo": {
+   "fen": "8/8/B7/3k4/8/2K5/8/7q w - - 0 1",
+   "steps": [
+    [
+     "Bb7+",
+     "Échec sur la diagonale… et la dame est derrière le roi.",
+     [
+      [
+       "b7",
+       "h1"
+      ]
+     ]
+    ],
+    [
+     "Kd6",
+     "Le roi s'écarte."
+    ],
+    [
+     "Bxh1",
+     "La dame tombe."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "8/8/8/q2k4/8/8/8/6KR w - - 0 1",
+   "sol": [
+    "Rh5+",
+    "Kd6",
+    "Rxa5"
+   ],
+   "goal": "Trouve l'enfilade : le roi et la dame noirs sont sur la même rangée."
+  }
+ },
+ {
+  "id": "decouverte",
+  "t": "Attaque à la découverte et double échec",
+  "k": "Tactique",
+  "txt": [
+   "Une pièce bouge et démasque une attaque d'une autre pièce derrière elle. La pièce qui bouge peut elle-même attaquer quelque chose : deux menaces en un coup.",
+   "Le double échec est la version la plus violente : le roi est attaqué deux fois, il ne peut que fuir.",
+   "La partie Réti–Tartakower (1910) se termine par un double échec suivi d'un mat."
+  ],
+  "demo": {
+   "fen": "GAME:reti:18",
+   "steps": [
+    [
+     "Bg5+",
+     "Double échec : le fou g5 et la tour d1 attaquent le roi.",
+     [
+      [
+       "g5",
+       "d8"
+      ],
+      [
+       "d1",
+       "d8"
+      ]
+     ]
+    ],
+    [
+     "Kc7",
+     ""
+    ],
+    [
+     "Bd8#",
+     "Mat. Réti–Tartakower, Vienne 1910."
+    ]
+   ]
+  },
+  "quiz": {
+   "fen": "4k3/8/8/8/8/8/4B3/q3R1K1 w - - 0 1",
+   "sol": [
+    "Bb5+",
+    "Kd8",
+    "Rxa1"
+   ],
+   "goal": "Un seul coup de fou fait un double échec, ce qui interdit …Dxe1. Puis la dame tombe.",
+   "alt": [
+    "Bb5+",
+    "Bh5+"
+   ]
+  }
+ },
+ {
+  "id": "kq",
+  "t": "Mater avec Dame + Roi",
+  "k": "Finales",
+  "txt": [
+   "Méthode : la dame se place à un saut de cavalier du roi adverse pour le réduire, case par case, vers un bord.",
+   "Attention au pat ! Si le roi adverse n'a plus aucun coup et n'est pas en échec, c'est nul.",
+   "Quand le roi est au bord, rapprochez votre roi, puis donnez le mat avec la dame protégée."
+  ],
+  "demo": {
+   "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
+   "steps": [
+    [
+     "Qd3",
+     "La dame coupe la colonne d et la 3e rangée : le roi noir est dans une boîte."
+    ],
+    [
+     "Kf4",
+     ""
+    ],
+    [
+     "Qe2",
+     "À un saut de cavalier du roi : la boîte rétrécit."
+    ],
+    [
+     "Kg3",
+     ""
+    ],
+    [
+     "Qe4",
+     "On serre encore."
+    ],
+    [
+     "Kh3",
+     ""
+    ],
+    [
+     "Qf4",
+     "Le roi est coincé sur les colonnes g et h. Attention au pat : laisse-lui toujours au moins un coup."
+    ],
+    [
+     "Kg2",
+     ""
+    ],
+    [
+     "Qg4+",
+     "La dame suit le roi, toujours à un saut de cavalier."
+    ],
+    [
+     "Kh2",
+     ""
+    ],
+    [
+     "Kf2",
+     "Le roi blanc arrive : le roi noir n'a plus qu'une case, h1."
+    ],
+    [
+     "Kh1",
+     ""
+    ],
+    [
+     "Qh5#",
+     "Mat : la dame donne échec sur la colonne h, le roi blanc garde g1 et g2."
+    ]
+   ]
+  },
+  "practice": {
+   "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
+   "goal": "Mate l'ordinateur avec Dame + Roi (moins de 20 coups)."
+  }
+ },
+ {
+  "id": "kr",
+  "t": "Mater avec Tour + Roi",
+  "k": "Finales",
+  "txt": [
+   "Plus délicat : la tour coupe le roi sur une colonne ou une rangée, le roi blanc vient en opposition.",
+   "Opposition : les deux rois face à face avec une case entre eux. Un échec de la tour à ce moment repousse le roi adverse.",
+   "Quand le roi adverse est sur la dernière rangée en opposition, l'échec de la tour est mat."
+  ],
+  "demo": {
+   "fen": "4k3/8/4K3/8/8/8/8/7R w - - 0 1",
+   "steps": [
+    [
+     "Rh8#",
+     "Les rois sont en opposition, la tour donne échec sur la dernière rangée : mat.",
+     [
+      [
+       "h8",
+       "e8"
+      ]
+     ]
+    ]
+   ]
+  },
+  "practice": {
+   "fen": "8/8/3k4/8/8/8/8/R3K3 w - - 0 1",
+   "goal": "Mate l'ordinateur avec Tour + Roi."
+  }
+ },
+ {
+  "id": "kr2",
+  "t": "L'escalier des deux tours",
+  "k": "Finales",
+  "txt": [
+   "Les deux tours travaillent en alternance : l'une coupe une rangée, l'autre donne échec sur la suivante.",
+   "Le roi adverse recule rangée par rangée jusqu'au bord. Pas besoin du roi !",
+   "Si le roi adverse s'approche d'une tour, déplacez-la loin sur la même rangée."
+  ],
+  "demo": {
+   "fen": "8/8/8/3k4/8/8/R7/1R2K3 w - - 0 1",
+   "steps": [
+    [
+     "Rb4",
+     "La tour b coupe la 4e rangée."
+    ],
+    [
+     "Kc5",
+     ""
+    ],
+    [
+     "Rh4",
+     "Trop près du roi : on éloigne la tour."
+    ],
+    [
+     "Kd5",
+     ""
+    ],
+    [
+     "Ra5+",
+     "Échec : le roi recule."
+    ],
+    [
+     "Ke6",
+     ""
+    ],
+    [
+     "Rh6+",
+     ""
+    ],
+    [
+     "Kd7",
+     ""
+    ],
+    [
+     "Ra7+",
+     ""
+    ],
+    [
+     "Ke8",
+     ""
+    ],
+    [
+     "Rh8#",
+     "Mat de l'escalier."
+    ]
+   ]
+  },
+  "practice": {
+   "fen": "8/8/8/3k4/8/8/R7/1R2K3 w - - 0 1",
+   "goal": "Mate l'ordinateur avec deux tours."
+  }
+ }
+]

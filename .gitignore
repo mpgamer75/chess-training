@@ -1,4 +1,14 @@
 node_modules
+.next
+out
 .env
 .env.local
+.env*.local
 .vercel
+next-env.d.ts
+*.tsbuildinfo
+public/engine/
+test-results/
+playwright-report/
+.impeccable/review/
+.impeccable/mocks/
