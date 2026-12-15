@@ -1,0 +1,50 @@
+'use client';
+import { X } from '@phosphor-icons/react';
+import { useSettings, type Settings } from '@/lib/client/settings';
+import { Segmented, Toggle } from '@/components/ui/controls';
+
+const BOARDS: { id: Settings['board']; name: string; light: string; dark: string }[] = [
+  { id: 'encre', name: 'Encre', light: '#e8ecf5', dark: '#8195c3' },
+  { id: 'tournoi', name: 'Tournoi', light: '#ebecd0', dark: '#739552' },
+  { id: 'bois', name: 'Bois', light: '#f0d9b5', dark: '#b58863' },
+  { id: 'ardoise', name: 'Ardoise', light: '#d9dde3', dark: '#6f7d8c' },
+  { id: 'carbone', name: 'Carbone', light: '#f3f1e6', dark: '#c8a7b2' },
+];
+
+export function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const { settings: s, set } = useSettings();
+  return (
+    <div className="grid gap-5 p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Réglages</h2>
+        <button type="button" aria-label="Fermer" onClick={onClose} className="grid h-11 w-11 place-items-center rounded-md hover:bg-sheet-2"><X size={20} /></button>
+      </div>
+      <div className="grid gap-2">
+        <span className="text-sm font-semibold text-muted">Apparence</span>
+        <Segmented label="Thème" value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'system', label: 'Système' }, { value: 'light', label: 'Clair' }, { value: 'dark', label: 'Sombre' }]} />
+      </div>
+      <div className="grid gap-2">
+        <span className="text-sm font-semibold text-muted">Échiquier</span>
+        <div role="radiogroup" aria-label="Couleurs de l'échiquier" className="grid grid-cols-5 gap-2">
+          {BOARDS.map((b) => (
+            <button key={b.id} type="button" role="radio" aria-checked={s.board === b.id} onClick={() => set({ board: b.id })}
+              className={`grid gap-1 rounded-md p-1 text-xs font-medium ${s.board === b.id ? 'ring-2 ring-ink' : 'hover:bg-sheet-2'}`}>
+              <span className="grid aspect-square grid-cols-2 overflow-hidden rounded-[3px]">
+                <span style={{ background: b.light }} /><span style={{ background: b.dark }} /><span style={{ background: b.dark }} /><span style={{ background: b.light }} />
+              </span>
+              {b.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="sheet-ruled">
+        <Toggle label="Coach pendant les parties" hint="Note chaque coup et montre le meilleur quand tu te trompes." checked={s.coach} onChange={(coach) => set({ coach })} />
+        <Toggle label="Montrer les coups possibles" checked={s.legalDots} onChange={(legalDots) => set({ legalDots })} />
+        <Toggle label="Coordonnées sur l'échiquier" checked={s.coordinates} onChange={(coordinates) => set({ coordinates })} />
+        <Toggle label="Promotion automatique en dame" checked={s.autoQueen} onChange={(autoQueen) => set({ autoQueen })} />
+        <Toggle label="Sons" checked={s.sound} onChange={(sound) => set({ sound })} />
+        <Toggle label="Animer les pièces" checked={s.animation} onChange={(animation) => set({ animation })} />
+      </div>
+    </div>
+  );
+}

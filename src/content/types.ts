@@ -57,7 +57,8 @@ export interface ConstructedMate {
   cut?: number;
   sol: string[];
   desc: string;
-  notes: Record<string, string>;
+  /** Absent quand la construction reprend une partie célèbre (ses propres notes servent). */
+  notes?: Record<string, string>;
   recog: string[];
 }
 
