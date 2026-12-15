@@ -50,6 +50,13 @@ tests/             api.test.mjs (PGlite), data.test.mjs (légalité de toutes le
 - **Stockage des parties** (`Store` dans app.js) : si `/api/health` répond `db: true`, tout passe par l'API Neon ; sinon (artifact Claude, fichier local, base absente) les parties vont dans `localStorage` (60 max). Le code client est le même dans les deux cas.
 - **Sécurité :** si `ACCESS_CODE` est défini, chaque appel à l'API doit envoyer l'en-tête `x-access-code` (comparaison à temps constant). Le client le demande une fois dans une fenêtre et le garde dans le navigateur. Requêtes SQL toujours paramétrées (`$1`), jamais de concaténation. Les textes venant de la base ou d'un PGN passent par `esc()` avant d'entrer dans du HTML.
 
+## Base Neon (production)
+
+- Projet Neon `chess-training` (id `divine-rice-71789841`), région Frankfurt `aws-eu-central-1`, Postgres 17, branche `br-icy-forest-bgwriyq3`.
+- La table `games` est créée par le propriétaire `neondb_owner`. L'app se connecte avec le rôle **`chess_app`** (lecture et écriture sur `games` seulement : ni CREATE, ni TRUNCATE). `ensureSchema()` ne crée la table que si elle manque, ce qui marche avec ce rôle.
+- Contraintes en base : `result` et `player_color` dans des listes fermées, PGN ≤ 20 000 caractères, 1 à 600 demi-coups.
+- Projet Vercel `chess-training` (équipe `team_Kn8LplazTN1LG9YF3xq2ZUVv`). Variables : `DATABASE_URL` et `ACCESS_CODE` (type sensible, production et preview), `MAX_GAMES=200`.
+
 ## Commandes
 
 ```
@@ -72,7 +79,7 @@ Après chaque modification : `npm run build && npm test`, puis vérifier visuell
 
 ## Analyse et notation (façon chess.com)
 
-Revue complète (`analyzeGame`) : chaque position est analysée par Stockfish en MultiPV 2 à la profondeur choisie (12 Rapide, 14 Normale, 16 Précise, 18 Très précise).
+Revue complète (`analyzeGame`) : chaque position est analysée par Stockfish en MultiPV 2 à la profondeur choisie (12 Rapide, 14 Normale, 16 Précise, 18 Très précise), puis une **passe de vérification** recalcule à profondeur +6 (max 22) les positions où les chances de gain bougent de 8 points ou plus, ou où un mat apparaît. Raison : Stockfish 10 rate des sacrifices à faible profondeur (dans la partie de l'Opéra, il ne voit pas 16.Db8+ en profondeur 12 et notait 15.Fxd7+ « gaffe »). Un coup identique au meilleur coup du moteur, ou un coup de théorie, a une perte de 0.
 
 - Évaluation stockée côté Blancs en centipions ; mat = ±(10000 − 10·n).
 - Chances de gain : `winp(cp) = 50 + 50·(2/(1+e^(−0.00368208·cp)) − 1)`.
@@ -81,7 +88,7 @@ Revue complète (`analyzeGame`) : chaque position est analysée par Stockfish en
   - **Théorie** si le coup suit une ligne de `OPENINGS` (hors pièges) depuis la position initiale ;
   - **Meilleur** si le coup mate ;
   - **Occasion manquée** si un mat forcé existait et n'existe plus ;
-  - **Brillant** (!!) si coup meilleur ou quasi (perte < 1) qui sacrifie au moins 2 points de matériel, sans que la position devienne perdante ;
+  - **Brillant** (!!) si coup meilleur ou quasi (perte < 1) qui sacrifie au moins 2 points de matériel, sans que la position devienne perdante, y compris un sacrifice qui force le mat ;
   - **Très bon** (!) si c'est le seul bon coup (le 2e choix perd ≥ 15 points) ;
   - **Meilleur** (★) sinon pour le coup du moteur ;
   - puis Excellent < 2, Bon < 5, Imprécision < 10, Erreur < 20, Gaffe ≥ 20 (une « gaffe » dans une position déjà perdue devient « erreur »).
@@ -90,6 +97,10 @@ Revue complète (`analyzeGame`) : chaque position est analysée par Stockfish en
 - Le coach en direct (onglet Jouer) utilise une version plus rapide (profondeur 13, MultiPV 1) et des seuils un peu plus tolérants, avec un garde-fou en centipions : à faible profondeur, Stockfish 10 exagère les écarts (1.f3 sortait « gaffe »).
 
 Format de `analysis` en base (JSONB) : `{ v, depth, engine, evals[n+1], plies[n]: {k, loss, best, bestSan, pv[≤10]}, acc: {w, b}, counts: {w:{k:nb}, b:{k:nb}}, at }`. L'API refuse une analyse dont la longueur ne correspond pas au nombre de coups.
+
+Test de référence : la partie de l'Opéra (Morphy, 1858) en profondeur 12 doit donner environ 94 % pour les Blancs, Cxb5 et Txd7 « Brillant », Fxb5+, O-O-O et Td1 « Très bon », 10…cxb5 « Gaffe », 15.Fxd7+ « Meilleur ».
+
+Import PGN : `cleanPgn()` accepte les exports chess.com et Lichess (horloges `{[%clk]}`, variantes, `$n`, `1...`, en-têtes sans ligne vide).
 
 ## Comportements chess.com à conserver
 
@@ -124,6 +135,18 @@ Format de `analysis` en base (JSONB) : `{ v, depth, engine, evals[n+1], plies[n]
 ## Déploiement
 
 Voir README.md. En bref : dépôt GitHub → projet Vercel → Storage > Neon (crée `DATABASE_URL`) → variable `ACCESS_CODE` → redéployer. Le schéma se crée tout seul au premier appel de `/api/health`. Région des fonctions : `fra1` (vercel.json), à aligner avec la région de la base Neon (choisir Frankfurt `eu-central-1`).
+
+## Sécurité
+
+- En-têtes dans `vercel.json` : CSP stricte (`connect-src 'self'`, `worker-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP.
+- Le build ajoute dans `index.html` une CSP par **empreintes SHA-256** des scripts intégrés : un script injecté ne peut pas s'exécuter. Toute modif de script passe donc par `npm run build`.
+- `'wasm-unsafe-eval'` est nécessaire pour Stockfish WebAssembly, rien de plus large.
+- Mauvais code d'accès : réponse 401 après 600 ms. L'analyse envoyée est revalidée et réécrite champ par champ côté serveur (notes dans une liste fermée, UCI et SAN contrôlés).
+
+## Mobile et icônes
+
+- Icônes dans `public/` : `favicon.ico` (16 à 64 px), `favicon.svg`, `apple-touch-icon.png` (180), `icon-192/512.png`, `manifest.webmanifest`. Ajout à l'écran d'accueil iPhone en mode application.
+- Sous 760 px : barre d'onglets en bas (Cours, Ouvertures, Mats, Jouer, Mes parties, Plus) avec zone sûre iPhone, feuille « Plus » pour Exercices, Parties célèbres, Analyse ; contrôles en rangée défilante ; échiquier pleine largeur. Testé à 402 px (iPhone 17) et 430 px (iPhone 15 Pro Max).
 
 ## Pièges connus
 

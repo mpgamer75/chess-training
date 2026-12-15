@@ -302,7 +302,7 @@ function paintAna(){
   const html=head+body;if(html!==A.lastHtml){A.lastHtml=html;box.innerHTML=html;pathSync()}
   // flèche + barre
   A.arrow=null;
-  if(A.on&&!A.locked&&A.lines[0]&&A.arrowOn){const u=A.lines[0].pv[0];if(u)A.arrow=[[u.slice(0,2),u.slice(2,4),'b']]}
+  if(A.on&&!A.locked&&A.lines[0]&&A.arrowOn&&!location.hash.startsWith('#revue-')){const u=A.lines[0].pv[0];if(u)A.arrow=[[u.slice(0,2),u.slice(2,4),'b']]}
   drawArrows();
   const eb=$('#ebar');
   if(A.on&&!A.locked&&A.lines[0]){eb.hidden=false;const sc=toWhite(A.lines[0],fen);const pct=winp(Math.max(-1500,Math.min(1500,cpOf(sc))));eb.querySelector('i').style.height=(B.orient==='w'?pct:100-pct)+'%';
@@ -473,7 +473,7 @@ function viewEx(){
     if(a.dataset.act==='unsolved'){const k=RUN.findIndex((r,i)=>i>runI&&!P.solved[r.id]);const k2=k<0?RUN.findIndex(r=>!P.solved[r.id]):k;if(k2>=0)runI=k2}viewEx()};
   startPuzzle({...RUN[runI],next:'ex-next'});
 }
-function updStats(){const a=$('#stStreak'),b=$('#stBest');if(a)a.textContent=P.streak;if(b)b.textContent=P.best;$('#hstreak').textContent=P.streak;$('#hsolved').textContent=Object.keys(P.solved).length}
+function updStats(){const a=$('#stStreak'),b=$('#stBest');if(a)a.textContent=P.streak;if(b)b.textContent=P.best;$('#hstreak').textContent=P.streak;$('#hsolved').textContent=Object.keys(P.solved).length;$('#hstreak2').textContent=P.streak;$('#hsolved2').textContent=Object.keys(P.solved).length}
 
 /* ---------- OUVERTURES ---------- */
 let ocat='all';
@@ -782,6 +782,17 @@ async function analyzeGame(g,depth,onProg){
       }
       const el=performance.now()-t0;onProg&&onProg(i+1,fens.length,el/(i+1)*(fens.length-i-1));
     }
+    // Vérification : là où l'évaluation saute (gaffe, sacrifice, mat raté), on recalcule plus profond.
+    // Stockfish rate parfois un sacrifice de dame à faible profondeur (effet d'horizon).
+    if(SF.ready){
+      const cap=v=>Math.max(-1e4,Math.min(1e4,v));const sus=new Set();
+      for(let i=0;i<mvs.length;i++){const s=mvs[i].color==='w'?1:-1;const d=winp(cap(s*res[i].w))-winp(cap(s*res[i+1].w));
+        if(Math.abs(d)>=8||Math.abs(res[i+1].w)>=9000||Math.abs(res[i].w)>=9000){sus.add(i);sus.add(i+1)}}
+      const list=[...sus].filter(i=>!new Chess(fens[i]).game_over()).sort((a,b)=>a-b).slice(0,40);const deep=Math.min(22,depth+6);
+      for(let n=0;n<list.length;n++){if(RV.cancel)throw new Error('cancel');const i=list[n];
+        onProg&&onProg(n,list.length,0,'verif');
+        const r=await sfRun(fens[i],{depth:deep,mpv:2});if(r&&r.lines[0])res[i]={w:lineToW(r.lines[0],fens[i]),l0:r.lines[0],l1:r.lines[1]};}
+    }
   }finally{RV.running=false;A.locked=false}
   const sans=mvs.map(m=>m.san);const book=bookPlies(sans,g.start_fen);
   const plies=[];const losses={w:[],b:[]};const counts={w:{},b:{}};
@@ -792,21 +803,22 @@ async function analyzeGame(g,depth,onProg){
     const loss=Math.max(0,winp(Math.max(-1e4,Math.min(1e4,Eb)))-winp(Math.max(-1e4,Math.min(1e4,Ea))));
     const best=L0&&L0.pv[0];const uci=m.from+m.to+(m.promotion||'');
     const after=new Chess(fens[i+1]);
+    const lossAdj=(uci===best||i<book)?0:loss;
     let k;
     if(i<book)k='book';
     else if(after.in_checkmate())k='best';
     else if(L0&&L0.mate>0&&!(Ea>=9000))k='miss';
-    else if(uci===best||loss<1){
+    else if(uci===best||lossAdj<1){
       const s2=L1?(L1.mate!=null?(L1.mate>0?10000-L1.mate*10:-10000-L1.mate*10):L1.cp):null;
-      if(isSacrifice(before,m)&&winp(Ea)>=50&&winp(Eb)<97)k='brill';
+      if(isSacrifice(before,m)&&winp(Ea)>=50&&(winp(Eb)<97||Ea>=9000))k='brill';
       else if(uci===best&&s2!=null&&winp(Eb)-winp(s2)>=15&&winp(Eb)<97)k='great';
       else k='best';
     }
-    else if(loss<2)k='exc';else if(loss<5)k='good';else if(loss<10)k='inac';else if(loss<20)k='mist';else k='blun';
+    else if(lossAdj<2)k='exc';else if(lossAdj<5)k='good';else if(lossAdj<10)k='inac';else if(lossAdj<20)k='mist';else k='blun';
     if(k==='blun'&&winp(Eb)<15)k='mist'; // déjà perdu : on ne parle plus de gaffe
     let bestSan=null;if(best){const t=new Chess(fens[i]).move({from:best.slice(0,2),to:best.slice(2,4),promotion:best[4]});bestSan=t&&t.san}
-    plies.push({k,loss:Math.round(loss*10)/10,best,bestSan,pv:L0?L0.pv.slice(0,10):[]});
-    losses[col].push(k==='book'?0:loss);counts[col][k]=(counts[col][k]||0)+1;
+    plies.push({k,loss:Math.round(lossAdj*10)/10,best,bestSan,pv:L0?L0.pv.slice(0,10):[]});
+    losses[col].push(k==='book'?0:lossAdj);counts[col][k]=(counts[col][k]||0)+1;
   }
   const acc={};for(const col of ['w','b']){const a=losses[col].map(accOf);if(!a.length){acc[col]=null;continue}
     const mean=a.reduce((x,y)=>x+y,0)/a.length;const harm=a.length/a.reduce((x,y)=>x+1/Math.max(1,y),0);acc[col]=Math.round((mean+harm)/2*10)/10}
@@ -839,6 +851,14 @@ let pendingAnalyse=false;
 
 /* ---------- vue « Mes parties » ---------- */
 const DEPTHS=[[12,'Rapide'],[14,'Normale'],[16,'Précise'],[18,'Très précise']];
+/* Normalise un PGN de chess.com ou Lichess : ligne vide après les en-têtes, sans commentaires, variantes ni annotations. */
+function cleanPgn(t){
+  t=t.replace(/\r\n?/g,'\n').replace(/\{[^}]*\}/g,' ').replace(/;[^\n]*/g,' ').replace(/\$\d+/g,' ');
+  let prev;do{prev=t;t=t.replace(/\([^()]*\)/g,' ')}while(t!==prev);
+  const lines=t.split('\n');const head=lines.filter(l=>/^\s*\[.*\]\s*$/.test(l)).map(l=>l.trim());
+  const body=lines.filter(l=>!/^\s*\[.*\]\s*$/.test(l)).join(' ').replace(/\b\d+\.\.\.\s*/g,' ').replace(/[!?]+/g,'').replace(/\s+/g,' ').trim();
+  return (head.length?head.join('\n')+'\n\n':'')+body;
+}
 async function viewRevue(id){
   if(id)return viewReview(id);
   setHead('Mes parties','Mes parties et analyses',"Chaque partie jouée ici est gardée avec son analyse complète. Tu peux aussi importer une partie jouée ailleurs (PGN de chess.com ou Lichess).");
@@ -855,7 +875,7 @@ async function viewRevue(id){
    ${games.length?`<div class="glist">${games.map(g=>{const [rt,rc]=res(g);const d=new Date(g.created_at);return `<button class="gi" data-go="revue-${esc(g.id)}"><span class="gr ${rc}">${esc(rt)}</span><span class="gm"><b>${esc(g.white)} – ${esc(g.black)}</b><small>${esc(g.opening||'Ouverture inconnue')} · ${esc(String(Math.ceil((g.ply_count||g.moves?.length||0)/2)))} coups · ${esc(d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))}</small></span><span class="ga">${g.acc_w!=null||g.acc_b!=null?`<b>${esc(String(g.player_color==='b'?g.acc_b:g.acc_w??'—'))}</b><small>précision</small>`:g.analyzed?'<small>analysée</small>':'<small>à analyser</small>'}</span></button>`}).join('')}</div>`:`<div class="empty"><p><b>Aucune partie pour l'instant.</b></p><p class="muted">Joue contre Stockfish dans l'onglet Jouer : la partie s'enregistre à la fin. Ou importe un PGN ci-dessus.</p><button class="btn pri" data-go="jouer">Jouer une partie</button></div>`}`;
   panel().onclick=async e=>{const a=e.target.closest('[data-act=import]');if(!a)return;
     const t=$('#pgnIn').value.trim();const c=new Chess();
-    if(!t||!c.load_pgn(t,{sloppy:true})){msg('Ce texte n\'est pas un PGN lisible. Vérifie qu\'il contient les coups (1. e4 e5 …).','err');return}
+    if(!t||!c.load_pgn(cleanPgn(t),{sloppy:true})){msg('Ce texte n\'est pas un PGN lisible. Vérifie qu\'il contient les coups (1. e4 e5 …).','err');return}
     const hd=c.header();const h=c.history({verbose:true});if(!h.length){msg('Le PGN ne contient aucun coup.','err');return}
     const st=new Chess(hd.SetUp==='1'&&hd.FEN?hd.FEN:undefined);const col=(panel().querySelector('[name=impcol]:checked')||{}).value||null;
     const rec={source:'import',white:(hd.White||'Blancs').slice(0,60),black:(hd.Black||'Noirs').slice(0,60),player_color:col,level:null,result:['1-0','0-1','1/2-1/2'].includes(hd.Result)?hd.Result:c.in_checkmate()?(c.turn()==='w'?'0-1':'1-0'):c.in_draw()?'1/2-1/2':'*',termination:'import',opening:null,start_fen:st.fen(),pgn:t.slice(0,20000),moves:h.map(m=>({san:m.san,uci:m.from+m.to+(m.promotion||'')}))};
@@ -912,7 +932,7 @@ async function viewReview(id){
     el.onclick=e=>{const r=el.getBoundingClientRect();lineGo(Math.round((e.clientX-r.left)/r.width*n))}};
   const runAnalyse=async()=>{
     if(RV.running)return;const dp=pref('depth',14);$('#aprog').hidden=false;panel().querySelector('[data-act=analyse]').hidden=true;
-    try{const r=await analyzeGame(g,dp,(i,n,eta)=>{$('#apbar').style.width=(i/n*100)+'%';$('#aptxt').textContent=`Position ${i} sur ${n} · environ ${Math.ceil(eta/1000)} s restantes`});
+    try{const r=await analyzeGame(g,dp,(i,n,eta,ph)=>{$('#apbar').style.width=(i/n*100)+'%';$('#aptxt').textContent=ph==='verif'?`Vérification des moments clés en profondeur : ${i+1} sur ${n}`:`Position ${i} sur ${n} · environ ${Math.ceil(eta/1000)} s restantes`});
       const patch={analysis:r,acc_w:r.acc.w,acc_b:r.acc.b,depth:r.depth};
       try{await Store.update(g.id,patch)}catch(e){msg('Analyse terminée mais pas sauvegardée : '+esc(e.message),'err')}
       viewReview(g.id);
@@ -938,8 +958,24 @@ async function viewReview(id){
 }
 const fmtW=v=>Math.abs(v)>=9000?(v>0?'mat pour les Blancs':'mat pour les Noirs'):fmt({cp:v});
 
+/* ---------- finitions : feuille « Plus », projecteur, compteurs ---------- */
+const sheet=$('#sheet');
+function openSheet(){sheet.hidden=false;const a=sheet.querySelector('a');if(a)a.focus({preventScroll:true})}
+function closeSheet(){sheet.hidden=true}
+$('#moreBtn').addEventListener('click',openSheet);
+sheet.addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.closest('a'))closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden)closeSheet()});
+if(matchMedia('(hover:hover)').matches)document.addEventListener('pointermove',e=>{const el=e.target.closest&&e.target.closest('.item,.gi,.km');if(!el)return;const r=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-r.left)+'px');el.style.setProperty('--my',(e.clientY-r.top)+'px')},{passive:true});
+const RM=matchMedia('(prefers-reduced-motion:reduce)');
+function countUp(el){
+  const raw=el.textContent.trim();const m=raw.match(/^(\d+)([.,]\d+)?/);if(!m||el.dataset.cu)return;el.dataset.cu=1;
+  const target=parseFloat(m[0].replace(',','.'));const dec=m[2]?m[2].length-1:0;const tail=raw.slice(m[0].length);if(RM.matches||target===0)return;
+  const t0=performance.now(),D=700;const step=t=>{const k=Math.min(1,(t-t0)/D);const v=target*(1-Math.pow(1-k,3));el.textContent=v.toFixed(dec).replace('.',m[2]&&m[2][0]===','?',':'.')+tail;if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step);
+}
+new MutationObserver(()=>document.querySelectorAll('.acc b,.stats b,.ga b').forEach(countUp)).observe($('#side'),{childList:true,subtree:true});
+
 /* ---------- navigation ---------- */
-function setNav(v){document.querySelectorAll('.rail a').forEach(a=>{const on=a.dataset.v===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})}
+function setNav(v){const sec=['exercices','parties','analyse'].includes(v);$('#moreBtn').classList.toggle('on',sec);document.querySelectorAll('.rail a,.sh-card a').forEach(a=>{const on=a.dataset.v===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})}
 function route(){
   const h=(location.hash||'#cours').slice(1);const k=h.indexOf('-');const v=k<0?h:h.slice(0,k),id=k<0?'':h.slice(k+1);
   clearInterval(solT);clearInterval(pvT);stopAuto();pvExit();panel().onclick=null;panel().onchange=null;

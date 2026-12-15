@@ -2,11 +2,18 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17301a">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Échecs">
+<meta name="description" content="Apprendre les échecs, jouer contre Stockfish et analyser chaque partie coup par coup.">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>Échiquier école</title>
 <meta name="claude:search" content="Application interactive pour progresser aux échecs, dans l'esprit d'un site d'entraînement en ligne, avec le moteur Stockfish intégré. On apprend ouvertures et gambits coup par coup, on résout des exercices de mat, on rejoue des parties célèbres et on affronte l'ordinateur avec un coach qui note chaque coup. L'analyse montre les meilleurs coups et le chemin le plus court vers l'échec et mat. Grand échiquier vert et crème, barre latérale vert sapin.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%99%94%E2%99%95%E2%99%96%E2%99%97%E2%99%98%E2%99%99%E2%99%9A%E2%99%9B%E2%99%9C%E2%99%9D%E2%99%9E%E2%99%9F&display=block" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7eae2,#121610);--card:light-dark(#fbfcf8,#1b2118);--soft:light-dark(#f0f3ea,#151a13);--ink:light-dark(#172014,#e7ecdf);--mut:light-dark(#566150,#9aa591);--line:light-dark(#d3d9ca,#2c3527);--acc:light-dark(#3f7a1f,#86c04f);--accd:#3f7a1f;--brass:#d39a2c;--bad:#d4553a;--rail:#17301a;--lt:#ebecd0;--dk:#739552;--best:#5fae34;--exc:#8bbf4e;--good:#9fb27a;--inac:#e8b731;--mist:#e58a2c;--blun:#d4483a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -40,11 +47,12 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 <a href="#cours" data-v="cours"><i>&#9817;&#xFE0E;</i><span>Cours</span></a>
 <a href="#ouvertures" data-v="ouvertures"><i>&#9816;&#xFE0E;</i><span>Ouvertures</span></a>
 <a href="#mats" data-v="mats"><i>&#9812;&#xFE0E;</i><span>Mats</span></a>
-<a href="#exercices" data-v="exercices"><i>&#9813;&#xFE0E;</i><span>Exercices</span></a>
-<a href="#parties" data-v="parties"><i>&#9815;&#xFE0E;</i><span>Parties</span></a>
+<a href="#exercices" data-v="exercices" class="sec"><i>&#9813;&#xFE0E;</i><span>Exercices</span></a>
+<a href="#parties" data-v="parties" class="sec"><i>&#9815;&#xFE0E;</i><span>Parties</span></a>
 <a href="#jouer" data-v="jouer"><i>&#9814;&#xFE0E;</i><span>Jouer</span></a>
 <a href="#revue" data-v="revue"><i>&#9818;&#xFE0E;</i><span>Mes parties</span></a>
-<a href="#analyse" data-v="analyse"><i>&#9819;&#xFE0E;</i><span>Analyse</span></a>
+<a href="#analyse" data-v="analyse" class="sec"><i>&#9819;&#xFE0E;</i><span>Analyse</span></a>
+<button class="more" id="moreBtn" aria-haspopup="dialog" aria-controls="sheet"><i>&#8943;</i><span>Plus</span></button>
 <div class="rstats"><div><b id="hstreak">0</b>série en cours</div><div><b id="hsolved">0</b>exercices réussis</div><div id="sfstate" class="muted">Moteur : chargement…</div></div>
 </nav>
 
@@ -112,7 +120,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:22px;padding:18p
 <div id="puzhead" class="bsize" hidden></div>
 <div class="pl bsize" id="plTop"></div>
 <div class="brow bsize"><div id="ebar" aria-hidden="true"><span class="t"></span><i></i><span class="bt"></span></div>
-<div class="bx"><div id="board" role="grid" aria-label="Échiquier"></div><svg id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div id="promo" hidden></div><div id="think" hidden>Stockfish réfléchit…</div><div id="pvbar" hidden></div></div></div>
+<div class="bx"><div id="board" role="group" aria-label="Échiquier"></div><svg id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div id="promo" hidden></div><div id="think" hidden>Stockfish réfléchit…</div><div id="pvbar" hidden></div></div></div>
 <div class="pl bsize" id="plBot"></div>
 <div id="ctrls" class="bsize"></div>
 <div id="msg" class="msg info bsize" role="status" aria-live="polite" hidden></div>
@@ -256,7 +264,79 @@ input.fen{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--l
 </aside>
 </main>
 </div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-label="Autres sections"><div class="sh-bg" data-close></div><div class="sh-card"><div class="sh-grab"></div>
+<a href="#exercices" data-v="exercices"><i>&#9813;&#xFE0E;</i><span><b>Exercices</b><small>Série de tous les exercices</small></span></a>
+<a href="#parties" data-v="parties"><i>&#9815;&#xFE0E;</i><span><b>Parties célèbres</b><small>Morphy, Anderssen, Fischer…</small></span></a>
+<a href="#analyse" data-v="analyse"><i>&#9819;&#xFE0E;</i><span><b>Analyse libre</b><small>FEN, PGN, meilleurs coups</small></span></a>
+<p class="sh-stats"><span><b id="hstreak2">0</b> série</span><span><b id="hsolved2">0</b> exercices réussis</span></p></div></div>
 <form id="codebox" class="modal" hidden><div class="mcard"><h2>Code d'accès</h2><p class="muted">Cette app est protégée. Entre le code défini dans la variable ACCESS_CODE sur Vercel. Il reste enregistré dans ce navigateur.</p><label for="codein" class="grp" style="display:block">Code</label><input id="codein" class="fen" type="password" autocomplete="current-password"><div class="row"><button class="pri" type="submit">Valider</button><button type="button" id="codecancel">Annuler</button></div></div></form>
+<style>
+/* ===== Finition v2 : typographie, surfaces, gestes, responsive ===== */
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{min-height:100dvh}
+h1,h2,h3,#ptitle h2{text-wrap:balance}p,li,small{text-wrap:pretty}
+.score,.stats b,.acc b,.ga b,.ln .ev,.mv,.rstats b,.ctab td{font-variant-numeric:tabular-nums}
+button,a,.sq{touch-action:manipulation}
+/* surfaces : ombres en couches plutôt que bordures */
+.card{border:0;box-shadow:0 0 0 1px light-dark(#17301a14,#ffffff10),0 1px 2px light-dark(#17301a0f,#0006),0 8px 24px -12px light-dark(#17301a2e,#000a);border-radius:20px;padding:22px}
+.bx{border-radius:10px;box-shadow:0 0 0 1px #00000014,0 2px 4px #0000001a,0 22px 44px -18px #10200b66}
+.item,.gi,.ln,.chip,.btn,#ctrls button,.row button,.pctl button,.cbtn button{transition-property:background-color,border-color,box-shadow,transform,color;transition-duration:.16s;transition-timing-function:ease-out}
+.btn:active,#ctrls button:active,.row button:active,.pctl button:active,.cbtn button:active,.item:active,.gi:active,.chip:active,.seg button:active,.km:active,.rail a:active{transform:scale(.97)}
+#ctrls button,.row button,.btn{border-radius:12px;font-size:15px}
+.pri,#ctrls .pri{box-shadow:0 1px 0 #ffffff2e inset,0 2px 6px -1px #3f7a1f66}
+/* effet projecteur au survol (inspiré de React Bits, en CSS pur) */
+@media(hover:hover){.item,.gi,.km{background-image:radial-gradient(240px circle at var(--mx,-999px) var(--my,-999px),light-dark(#86c04f1f,#86c04f14),transparent 70%)}}
+/* entrée décalée des listes */
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+#ctrls{min-height:46px}
+.list>*,.glist>*,.keys>*,.lines>*{animation:rise .32s cubic-bezier(.2,.8,.2,1) both}
+.list>:nth-child(2),.glist>:nth-child(2){animation-delay:.03s}.list>:nth-child(3),.glist>:nth-child(3){animation-delay:.06s}.list>:nth-child(4),.glist>:nth-child(4){animation-delay:.09s}.list>:nth-child(5),.glist>:nth-child(5){animation-delay:.12s}.list>:nth-child(n+6),.glist>:nth-child(n+6){animation-delay:.15s}
+/* bouton « Plus » et feuille du bas (mobile) */
+.more{display:none;border:0;background:none;color:inherit;font:inherit}
+.sheet{position:fixed;inset:0;z-index:90}.sh-bg{position:absolute;inset:0;background:#0007;animation:fade .2s ease-out}
+.sh-card{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:24px 24px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px #0005;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}@keyframes fade{from{opacity:0}}
+.sh-grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
+.sh-card a{display:flex;gap:14px;align-items:center;padding:12px;border-radius:14px;color:var(--ink);text-decoration:none;min-height:60px}
+.sh-card a:active,.sh-card a.on{background:var(--soft)}
+.sh-card a i{font-style:normal;font-family:'Noto Sans Symbols 2';font-size:26px;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#17301a;color:#a7d46d}
+.sh-card a small{display:block;color:var(--mut);font-size:13px}
+.sh-stats{display:flex;gap:18px;justify-content:center;color:var(--mut);font-size:13px;margin:10px 0 0}.sh-stats b{color:var(--ink);font-size:16px}
+/* grands écrans */
+@media(min-width:1600px){main{margin-inline:auto;width:100%;grid-template-columns:minmax(0,1fr) 460px;gap:28px;padding:24px 32px;max-width:1720px}.bsize{width:min(100%,calc(100dvh - 160px),1000px)}}
+/* téléphones (iPhone 15 Pro Max 430 px, iPhone 17 402 px) */
+@media(max-width:760px){
+  body{padding-top:env(safe-area-inset-top)}
+  .app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .rail{padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--rail) 92%,transparent);backdrop-filter:saturate(1.4) blur(18px);-webkit-backdrop-filter:saturate(1.4) blur(18px);box-shadow:0 -1px 0 #ffffff14}
+  .rail a.sec,.rstats{display:none!important}
+  .rail a,.more{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 0;font-size:11px;font-weight:600;min-height:54px;border-radius:12px;color:#cfe0c0}
+  .rail a i,.more i{font-size:23px;font-style:normal;font-family:'Noto Sans Symbols 2'}
+  .more i{font-family:inherit;font-size:22px;line-height:1}
+  .rail a span{white-space:nowrap;font-size:10.5px;letter-spacing:-.01em}
+  .rail a.on{background:none;color:#a7d46d}.rail a.on i{transform:translateY(-1px)}
+  main{padding:8px 8px 16px;gap:12px}
+  .stage{gap:6px}
+  .bsize{width:100%;min-width:0}
+  .bx{border-radius:6px}
+  #ebar{width:10px}
+  .pl{font-size:14px;min-height:28px;padding:0 2px}
+  #ctrls{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;padding:2px 2px 4px;margin:0 -8px;padding-inline:8px;scroll-snap-type:x proximity}
+  #ctrls::-webkit-scrollbar{display:none}
+  #ctrls button{flex:none;white-space:nowrap;scroll-snap-align:start;min-height:44px;padding:8px 14px}
+  .msg{font-size:15px;padding:11px 14px}
+  .card{padding:18px 16px;border-radius:18px}
+  #ptitle h2{font-size:26px}
+  .row button{flex:1 1 auto}
+  .accs .acc b{font-size:30px}
+  .mv{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+  .pctl button{flex:1}
+  #pvbar{left:6px;right:6px;bottom:6px;padding:6px 8px}
+  .gi{grid-template-columns:auto minmax(0,1fr);}.gi .ga{grid-column:2;text-align:left}
+}
+@media(max-height:500px) and (orientation:landscape){.bsize{width:min(100%,calc(100dvh - 110px))}}
+@media (prefers-reduced-motion:reduce){.list>*,.glist>*,.keys>*,.lines>*{animation:none}}
+</style>
 <script>/*CHESSJS*/</script>
 <script>/*DATA*/</script>
 <script>/*APP*/</script>

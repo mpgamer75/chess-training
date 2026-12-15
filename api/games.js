@@ -1,9 +1,9 @@
-import { q, ensureSchema, json, handle, checkAccess, readJson, validateGame, validateAnalysis, num, MAX_GAMES } from '../lib/db.js';
+import { q, ensureSchema, json, handle, checkAccessSlow, readJson, validateGame, validateAnalysis, num, MAX_GAMES } from '../lib/db.js';
 
 // GET /api/games?limit=50&offset=0 : liste des parties (sans les coups ni l'analyse détaillée).
 export function GET(request) {
   return handle(async () => {
-    checkAccess(request); await ensureSchema();
+    await checkAccessSlow(request); await ensureSchema();
     const u = new URL(request.url);
     const limit = Math.min(200, Math.max(1, parseInt(u.searchParams.get('limit') || '50', 10) || 50));
     const offset = Math.max(0, parseInt(u.searchParams.get('offset') || '0', 10) || 0);
@@ -18,7 +18,7 @@ export function GET(request) {
 // POST /api/games : enregistre une partie. Garde au plus MAX_GAMES parties (les plus anciennes partent).
 export function POST(request) {
   return handle(async () => {
-    checkAccess(request); await ensureSchema();
+    await checkAccessSlow(request); await ensureSchema();
     const b = await readJson(request);
     const g = validateGame(b);
     const analysis = b.analysis === undefined ? null : validateAnalysis(b.analysis, g.moves.length);

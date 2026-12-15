@@ -1,9 +1,9 @@
-import { q, ensureSchema, json, handle, checkAccess, readJson, idFrom, validateGame, validateAnalysis, num, HttpError } from '../lib/db.js';
+import { q, ensureSchema, json, handle, checkAccessSlow, readJson, idFrom, validateGame, validateAnalysis, num, HttpError } from '../lib/db.js';
 
 // GET /api/game?id=… : partie complète avec son analyse.
 export function GET(request) {
   return handle(async () => {
-    checkAccess(request); await ensureSchema();
+    await checkAccessSlow(request); await ensureSchema();
     const [game] = await q('SELECT * FROM games WHERE id = $1', [idFrom(request)]);
     if (!game) throw new HttpError(404, 'Partie introuvable.');
     return json({ game });
@@ -13,7 +13,7 @@ export function GET(request) {
 // PUT /api/game?id=… : met à jour l'analyse (et/ou les coups d'une partie encore en cours).
 export function PUT(request) {
   return handle(async () => {
-    checkAccess(request); await ensureSchema();
+    await checkAccessSlow(request); await ensureSchema();
     const id = idFrom(request);
     const b = await readJson(request);
     const [cur] = await q('SELECT ply_count, start_fen, source, white, black FROM games WHERE id = $1', [id]);
@@ -38,7 +38,7 @@ export function PUT(request) {
 // DELETE /api/game?id=…
 export function DELETE(request) {
   return handle(async () => {
-    checkAccess(request); await ensureSchema();
+    await checkAccessSlow(request); await ensureSchema();
     await q('DELETE FROM games WHERE id = $1', [idFrom(request)]);
     return json({ ok: true });
   });
