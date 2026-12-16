@@ -17,7 +17,7 @@
     "test:ladder": "vitest run --config vitest.ladder.config.ts"
   },
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
