@@ -8,7 +8,7 @@ const out = process.env.OUT ?? '.impeccable/review';
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
-for (const [label, vp] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
+for (const [label, vp] of [['wide', { width: 1920, height: 1080 }], ['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: label === 'mobile' ? 2 : 1, colorScheme: dark ? 'dark' : 'light', hasTouch: label === 'mobile', isMobile: label === 'mobile' });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${label}] ${m.text()}`); });

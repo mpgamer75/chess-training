@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Fire, Trophy } from '@phosphor-icons/react';
 import { EXERCISES, type Exercise } from '@/content/exercises';
 import { Board } from '@/components/board/Board';
+import { SparkLayer } from '@/components/game/SparkLayer';
 import { Button, Panel } from '@/components/ui/controls';
 import { usePuzzle } from './usePuzzle';
 import { PuzzleFeedback } from './LessonPlayer';
@@ -52,9 +53,11 @@ function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedC
   }, [rating]);
   const done = p.state === 'solved' || p.state === 'shown';
   return (
-    <div className="mx-auto grid w-full max-w-[1400px] gap-4 lg:grid-cols-[minmax(0,auto)_minmax(340px,400px)] lg:justify-center lg:gap-6 lg:px-6 lg:py-5">
-      <div className="mx-auto w-full lg:w-[min(calc(100dvh-120px),calc(100vw-88px-400px-96px))]">
-        <Board fen={p.fen} orientation={p.player} movable={p.movable} onMove={p.onMove} lastMove={p.last} hint={p.hintSquare} arrows={p.hintArrow ? [p.hintArrow] : []} label="Exercice" />
+    <div className="mx-auto grid w-full gap-4 lg:grid-cols-[minmax(0,auto)_clamp(340px,27vw,460px)] lg:justify-center lg:gap-5 lg:px-5 lg:py-2.5">
+      <div className="mx-auto w-full lg:w-[min(calc(100dvh-20px),calc(100vw-76px-clamp(340px,27vw,460px)-60px))]">
+        <SparkLayer fire={p.state === 'solved'}>
+          <Board fen={p.fen} orientation={p.player} movable={p.movable} onMove={p.onMove} lastMove={p.last} hint={p.hintSquare} arrows={p.hintArrow ? [p.hintArrow] : []} label="Exercice" />
+        </SparkLayer>
       </div>
       <aside className="flex flex-col gap-3 px-3 pb-8 lg:px-0">
         <div className="grid grid-cols-3 gap-2">

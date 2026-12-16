@@ -11,8 +11,8 @@ test('import PGN, analyse complète, précision et notes', async ({ page }) => {
   await expect(page.getByText('Précision').first()).toBeVisible({ timeout: 180_000 });
   await expect(page.getByRole('cell').first()).toBeVisible();
   // Morphy très précis, au moins un coup brillant.
-  const acc = await page.locator('p.text-\\[28px\\]').first().innerText();
-  expect(parseFloat(acc.replace(',', '.'))).toBeGreaterThan(90);
+  // Le chiffre s'anime (CountUp) : on attend la valeur finale.
+  await expect.poll(async () => parseFloat((await page.locator('p.text-\\[28px\\]').first().innerText()).replace(',', '.')), { timeout: 5000 }).toBeGreaterThan(90);
   await expect(page.getByRole('table').getByRole('rowheader', { name: /Brillant/ })).toBeVisible();
   // La partie apparaît dans la liste, analysée.
   await page.goto('/revue');

@@ -6,6 +6,7 @@ import { Chess } from 'chess.js';
 import { ArrowLeft, ArrowRight, CaretLeft, CaretRight, CheckCircle, Lightbulb, Play, Pause, ArrowCounterClockwise, Eye, XCircle, GraduationCap } from '@phosphor-icons/react';
 import type { Lesson, LessonStep } from '@/content/types';
 import { Board, type BoardMove } from '@/components/board/Board';
+import { SparkLayer } from '@/components/game/SparkLayer';
 import { Button, Panel } from '@/components/ui/controls';
 import { RichText } from './RichText';
 import { usePuzzle } from './usePuzzle';
@@ -34,8 +35,8 @@ export function LessonPlayer({ lesson, next }: { lesson: Lesson; next?: { id: st
   };
 
   const layout = (board: React.ReactNode, panel: React.ReactNode) => (
-    <div className="mx-auto grid w-full max-w-[1400px] gap-4 lg:grid-cols-[minmax(0,auto)_minmax(360px,440px)] lg:justify-center lg:gap-6 lg:px-6 lg:py-5">
-      <div className="mx-auto w-full lg:w-[min(calc(100dvh-120px),calc(100vw-88px-440px-96px))]">{board}</div>
+    <div className="mx-auto grid w-full gap-4 lg:grid-cols-[minmax(0,auto)_clamp(360px,30vw,520px)] lg:justify-center lg:gap-5 lg:px-5 lg:py-2.5">
+      <div className="mx-auto w-full lg:w-[min(calc(100dvh-20px),calc(100vw-76px-clamp(360px,30vw,520px)-60px))]">{board}</div>
       <aside className="flex flex-col gap-3 px-3 pb-8 lg:sticky lg:top-5 lg:px-0">
         <div className="flex items-center gap-2 text-sm text-muted">
           <Link href="/cours" className="inline-flex items-center gap-1 rounded-md py-1 pr-2 font-medium hover:text-ink"><ArrowLeft size={16} />Cours</Link>
@@ -200,7 +201,9 @@ function PuzzleStepView({ step, onDone, layout }: { step: PuzzleStepT; onDone: (
     if (p.state === 'solved') onDone();
   }, [p.state, onDone]);
   return layout(
-    <Board fen={p.fen} orientation={p.player} movable={p.movable} onMove={p.onMove} lastMove={p.last} hint={p.hintSquare} arrows={p.hintArrow ? [p.hintArrow] : []} label="Exercice" />,
+    <SparkLayer fire={p.state === 'solved'}>
+      <Board fen={p.fen} orientation={p.player} movable={p.movable} onMove={p.onMove} lastMove={p.last} hint={p.hintSquare} arrows={p.hintArrow ? [p.hintArrow] : []} label="Exercice" />
+    </SparkLayer>,
     <PuzzleFeedback goal={step.goal} hints={step.hints} explain={step.explain} p={p} />,
   );
 }

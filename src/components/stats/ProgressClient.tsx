@@ -1,6 +1,9 @@
 'use client';
 // Progrès : chiffres clés, précision dans le temps, grille contre les bots, notes de tes coups,
 // ouvertures, et tes propres erreurs rejouées en exercices.
+import CountUp from '@/components/reactbits/CountUp';
+import { SectionBand } from '@/components/ui/SectionBand';
+import { ChartBar as ChartBarIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Chess } from 'chess.js';
@@ -14,7 +17,7 @@ import { LESSONS } from '@/content/lessons';
 import { BOTS } from '@/lib/bots';
 import { OPENINGS } from '@/content/openings';
 import { Board, type BoardMove } from '@/components/board/Board';
-import { Button, PageHeader, Panel } from '@/components/ui/controls';
+import { Button, Panel } from '@/components/ui/controls';
 import { fr, moveToUci, tryMove } from '@/lib/chess';
 import { playSound, soundForMove } from '@/lib/sound';
 
@@ -36,17 +39,17 @@ export function ProgressClient() {
   const openings = openingTable(games).slice(0, 8);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 lg:px-8 lg:py-8">
-      <PageHeader title="Progrès" lead="Tout est calculé à partir de tes parties enregistrées et de leurs analyses." />
+    <div className="mx-auto max-w-[1520px] px-4 py-6 lg:px-8 lg:py-7">
+      <SectionBand section="revue" icon={ChartBarIcon} title="Progrès" lead="Tout est calculé à partir de tes parties enregistrées et de leurs analyses." />
       {error && <p role="alert" className="mb-4 rounded-md bg-danger-tint px-3 py-2 text-danger">{error}</p>}
 
       {/* Ligne de chiffres, comme l'en-tête d'une grille de tournoi */}
       <dl className="mb-6 grid grid-cols-2 overflow-hidden rounded-lg border border-rule bg-sheet sm:grid-cols-5">
-        <Fig label="Parties" value={s.games} sub={`${s.win} V · ${s.draw} N · ${s.loss} D`} />
-        <Fig label="Score" value={s.scorePct != null ? `${s.scorePct} %` : '-'} sub="victoire 1, nulle ½" />
-        <Fig label="Précision récente" value={s.recentAcc != null ? `${s.recentAcc.toFixed(1).replace('.', ',')} %` : '-'} sub="20 dernières analysées" />
+        <Fig label="Parties" value={<CountUp to={s.games} duration={0.9} />} sub={`${s.win} V · ${s.draw} N · ${s.loss} D`} />
+        <Fig label="Score" value={s.scorePct != null ? <><CountUp to={s.scorePct} duration={0.9} /> %</> : '-'} sub="victoire 1, nulle ½" />
+        <Fig label="Précision récente" value={s.recentAcc != null ? <><CountUp to={s.recentAcc} decimals={1} duration={1.1} /> %</> : '-'} sub="20 dernières analysées" />
         <Fig label="Niveau estimé" value={s.level ?? '-'} sub={s.level ? 'score ≥ 50 % sur 3 parties' : 'joue 3 parties contre un bot'} />
-        <Fig label="Classement exercices" value={progress.puzzleRating} sub={`${lessonsDone} leçon${lessonsDone > 1 ? 's' : ''} terminée${lessonsDone > 1 ? 's' : ''}`} />
+        <Fig label="Classement exercices" value={<CountUp to={progress.puzzleRating} duration={1} />} sub={`${lessonsDone} leçon${lessonsDone > 1 ? 's' : ''} terminée${lessonsDone > 1 ? 's' : ''}`} />
       </dl>
 
       {s.games === 0 ? (

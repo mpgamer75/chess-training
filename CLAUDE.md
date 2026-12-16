@@ -133,6 +133,15 @@ Après chaque modification : `npm run typecheck && npm run lint && npm test`, pu
 
 Direction « Feuille de partie » (voir DESIGN.md et `.impeccable/surfaces/`). Papier blanc froid, encre bleue de feuille de partie pour le rail et les actions, carbone jaune (dernier coup) et rose (prémouvements). Police Archivo. Échiquier « encre » par défaut, thèmes Tournoi, Bois, Ardoise, Carbone. Clair et sombre via `data-theme`. Animations : glissement des pièces 200 ms interruptible, tampon du résultat ; tout est coupé sous `prefers-reduced-motion`. Rythmes : lecture auto 1,8 s, réponse d'exercice 0,85 s, coup du bot ≥ 0,75 s (Henri trouvait l'ancienne version trop rapide).
 
+### Couleurs de section, mise en page large, composants reactbits
+
+- **Une couleur de copie carbone par section** (`--sec-*` dans `globals.css`, carte des routes dans `src/components/ui/sections.ts`) : Jouer encre, Cours vert, Exercices ambre, Mes parties et Progrès rose, Ouvertures sarcelle, Mats rouge, Parties célèbres violet, Analyse ardoise. Elle sert au rail (tuile blanche de l'élément actif), aux bandeaux `SectionBand` et aux pastilles. Les unités du cours reprennent ces couleurs.
+- **Bandes d'Elo des bots** (`eloBand`) : Débutant vert, Club bleu, Expert violet, Maître rose, Moteur ardoise ; `--band-n` pour les fonds, `--band-n-ink` pour le texte.
+- Contrastes vérifiés : texte de section ≥ 4,5:1 sur le papier et sur sa teinte, dans les deux thèmes.
+- **Écrans de jeu sur ordinateur :** rail de 76 px, échiquier collé au rail haut de `100dvh − 116px`, panneau de `clamp(340px, 27vw, 480px)` à 640 px. Pages de contenu jusqu'à 1520 px.
+- **reactbits.dev** (copiés dans `src/components/reactbits/`, ignorés par ESLint) : `CountUp` (chiffres de Progrès et précision de la revue, virgule décimale française), `SpotlightCard` (tuiles de bots, sans marge interne de base), `ClickSpark` en mode `onDemand` via `SparkLayer` (exercice résolu, partie gagnée, jamais au clic), `GlareHover` (bandeau « Reprendre » du cours). Tous respectent `prefers-reduced-motion`.
+- **Sons :** synthétisés (Web Audio) pour évoquer une pièce en bois posée sur l'échiquier. Ce ne sont pas les fichiers de chess.com, qui leur appartiennent.
+
 ## Règles d'écriture
 
 - Français, phrases courtes et précises, casse normale.

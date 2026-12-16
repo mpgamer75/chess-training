@@ -11,6 +11,7 @@ import { LESSONS } from '@/content/lessons';
 import { EXERCISES } from '@/content/exercises';
 import { Board } from '@/components/board/Board';
 import { Panel } from '@/components/ui/controls';
+import { eloBand, secVars } from '@/components/ui/sections';
 import { resolveFen } from '@/lib/chess';
 
 function dayIndex(n: number) {
@@ -41,14 +42,14 @@ export function HomeClient() {
   const last = lastBot ? findBot(lastBot) : null;
 
   return (
-    <div className="mx-auto max-w-[1160px] px-4 py-6 lg:px-8 lg:py-8">
+    <div className="mx-auto max-w-[1520px] px-4 py-6 lg:px-8 lg:py-7">
       <h1 className="text-[28px] font-bold">Échiquier école</h1>
       <p className="mb-5 text-muted">Joue, apprends, puis regarde ce que dit la revue.</p>
 
       {/* Bandeau de jeu : on peut lancer une partie sans rien lire d'autre */}
-      <section aria-labelledby="h-play" className="mb-6 rounded-lg bg-ink-tint p-4 sm:p-5">
+      <section aria-labelledby="h-play" className="section-band mb-6 p-4 sm:p-6" style={secVars('jouer')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="h-play" className="flex items-center gap-2 text-lg font-semibold"><Horse size={22} className="text-ink" />Jouer</h2>
+          <h2 id="h-play" className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('jouer')} aria-hidden><Horse size={20} weight="fill" /></span>Jouer</h2>
           <Link href="/jouer" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink hover:underline">Tous les bots, couleur et cadence<ArrowRight size={14} /></Link>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -58,7 +59,8 @@ export function HomeClient() {
             </Link>
           )}
           {suggestions.filter((b) => b.id !== last?.id).map((b) => (
-            <Link key={b.id} href={`/jouer?bot=${b.id}&color=r`} className="inline-flex h-12 items-center gap-2 rounded-md border border-rule-strong bg-sheet px-4 font-semibold hover:border-ink">
+            <Link key={b.id} href={`/jouer?bot=${b.id}&color=r`} className="inline-flex h-12 items-center gap-2.5 rounded-md border border-rule-strong bg-sheet pr-4 pl-1.5 font-semibold hover:border-ink">
+              <span className="grid h-9 w-9 place-items-center rounded-[5px] text-sm font-extrabold text-white" style={{ background: eloBand(b.elo).color }} aria-hidden>{b.initials}</span>
               {b.name}<span className="font-normal text-muted tabular">{b.elo}</span>
             </Link>
           ))}
@@ -68,31 +70,31 @@ export function HomeClient() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel className="p-5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><PuzzlePiece size={22} className="text-ink" />Exercice du jour</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('exo')} aria-hidden><PuzzlePiece size={20} weight="fill" /></span>Exercice du jour</h2>
           <Link href="/exercices" className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
             <span className="pointer-events-none block"><Board fen={dailyFen} orientation={dailyFen.split(' ')[1] as 'w' | 'b'} coordinates={false} animate={false} label="Exercice du jour" /></span>
             <span>
               <span className="block font-semibold">{daily.theme}</span>
               <span className="block text-sm text-muted">{daily.goal}</span>
-              <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-ink">Résoudre<ArrowRight size={14} /></span>
+              <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--sec-exo)' }}>Résoudre<ArrowRight size={14} /></span>
             </span>
           </Link>
         </Panel>
 
         <Panel className="p-5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><GraduationCap size={22} className="text-ink" />Continuer le cours</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('cours')} aria-hidden><GraduationCap size={20} weight="fill" /></span>Continuer le cours</h2>
           <Link href={`/cours/${continueLesson.id}`} className="group mt-3 block">
             <span className="block text-lg font-semibold group-hover:text-ink">{continueLesson.title}</span>
             <span className="block text-sm text-muted">{continueLesson.unit} · {continueLesson.level} · {continueLesson.minutes} min</span>
             <span className="mt-1 block text-[15px] text-muted">{continueLesson.summary}</span>
-            <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-ink">Ouvrir la leçon<ArrowRight size={14} /></span>
+            <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--sec-cours)' }}>Ouvrir la leçon<ArrowRight size={14} /></span>
           </Link>
           <p className="mt-3 border-t border-rule pt-3 text-sm text-muted">{LESSONS.filter((l) => progress.lessons[l.id]?.done).length} leçons terminées sur {LESSONS.length}.</p>
         </Panel>
 
         <section aria-labelledby="h-games" className="overflow-hidden rounded-lg border border-rule bg-sheet lg:col-span-2">
           <div className="flex items-center justify-between px-5 pt-4 pb-3">
-            <h2 id="h-games" className="flex items-center gap-2 text-lg font-semibold"><ChartLineUp size={22} className="text-ink" />Dernières parties</h2>
+            <h2 id="h-games" className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('revue')} aria-hidden><ChartLineUp size={20} weight="fill" /></span>Dernières parties</h2>
             <Link href="/stats" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink hover:underline">Voir les progrès</Link>
           </div>
           {games === null ? <div className="mx-5 mb-5 h-24 animate-pulse rounded-md bg-sheet-2" /> : games.length === 0 ? (

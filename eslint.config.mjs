@@ -7,7 +7,8 @@ const config = [
       '@next/next/no-img-element': 'off',
     },
   },
-  { ignores: ['legacy/**', 'public/**', '.next/**', 'playwright-report/**', 'test-results/**', 'next-env.d.ts'] },
+  // src/components/reactbits : composants tiers copiés de reactbits.dev, gardés tels quels.
+  { ignores: ['src/components/reactbits/**', 'legacy/**', 'public/**', '.next/**', 'playwright-report/**', 'test-results/**', 'next-env.d.ts'] },
 ];
 
 export default config;

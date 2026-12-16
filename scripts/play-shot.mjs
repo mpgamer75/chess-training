@@ -4,7 +4,7 @@ const moves = (process.argv[2] ?? 'e2e4').split(',');
 const base = process.env.BASE ?? 'http://localhost:3100';
 const browser = await chromium.launch();
 const errors = [];
-for (const [label, vp] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
+for (const [label, vp] of [['wide', { width: 1920, height: 1080 }], ['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: label === 'mobile' ? 2 : 1, hasTouch: label === 'mobile', colorScheme: process.env.DARK ? 'dark' : 'light' });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${label}] ${m.text()}`); });

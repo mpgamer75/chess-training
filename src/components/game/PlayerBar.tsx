@@ -20,6 +20,8 @@ export interface PlayerBarProps {
   thinking?: boolean;
   /** Courte phrase du bot, affichée sous son nom sur téléphone. */
   note?: string | null;
+  /** Couleur de l'avatar du bot (bande d'Elo). */
+  avatarColor?: string;
 }
 
 export function formatClock(ms: number) {
@@ -28,11 +30,11 @@ export function formatClock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, clockRunning, kind, initials, thinking, note }: PlayerBarProps) {
+export function PlayerBar({ name, elo, taken, takenColor, advantage, clockMs, clockRunning, kind, initials, thinking, note, avatarColor }: PlayerBarProps) {
   const sorted = [...taken].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   return (
     <div className="flex h-12 items-center gap-2.5">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[15px] font-bold text-white" style={{ background: kind === 'bot' ? 'var(--ink-tint)' : 'var(--ink-fill)', color: kind === 'bot' ? 'var(--ink)' : 'var(--on-ink)' }} aria-hidden>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[15px] font-bold text-white" style={{ background: kind === 'bot' ? (avatarColor ?? 'var(--ink-tint)') : 'var(--ink-fill)', color: kind === 'bot' && !avatarColor ? 'var(--ink)' : '#fff' }} aria-hidden>
         {initials ?? (kind === 'bot' ? <Robot size={22} weight="fill" /> : <User size={22} weight="fill" />)}
       </span>
       <div className="min-w-0 flex-1">

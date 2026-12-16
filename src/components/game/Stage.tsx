@@ -11,8 +11,13 @@ export function Stage({ top, board, bottom, evalBar, panel, below }: {
   below?: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto grid w-full max-w-[1400px] gap-4 lg:grid-cols-[minmax(0,auto)_minmax(340px,400px)] lg:items-start lg:justify-center lg:gap-6 lg:px-6 lg:py-4">
-      <div className="mx-auto w-full lg:w-[var(--board-w)]" style={{ ['--board-w' as string]: 'min(calc(100dvh - 156px), calc(100vw - 88px - 400px - 96px))' }}>
+    // Sur ordinateur : l'échiquier à gauche contre le rail, le panneau prend la place restante (jusqu'à 640 px) ; panneau d'au moins 340 à 480 px, et l'échiquier prend toute la hauteur
+    // moins les deux bandeaux joueurs (2 × 48 px) et une marge de 20 px.
+    <div
+      className="stage grid w-full gap-4 lg:grid-cols-[var(--board-w)_minmax(var(--panel-w),640px)] lg:items-start lg:gap-5 lg:px-5 lg:py-2.5"
+      style={{ ['--panel-w' as string]: 'clamp(340px, 27vw, 480px)', ['--board-w' as string]: 'min(calc(100dvh - 116px), calc(100vw - 76px - var(--panel-w) - 60px))' }}
+    >
+      <div className="mx-auto w-full lg:w-[var(--board-w)]">
         <div className="px-3 lg:px-0">{top}</div>
         <div className={evalBar ? 'grid grid-cols-[14px_1fr] gap-1.5 px-0 sm:grid-cols-[18px_1fr] sm:gap-2' : ''}>
           {evalBar}
@@ -21,7 +26,7 @@ export function Stage({ top, board, bottom, evalBar, panel, below }: {
         <div className="px-3 lg:px-0">{bottom}</div>
         {below && <div className="px-3 pt-2 lg:px-0">{below}</div>}
       </div>
-      <aside className="flex min-w-0 flex-col gap-3 px-3 pb-6 *:shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-32px)] lg:overflow-y-auto lg:px-0 lg:pb-1">{panel}</aside>
+      <aside className="flex min-w-0 flex-col gap-3 px-3 pb-6 *:shrink-0 lg:sticky lg:top-2.5 lg:max-h-[calc(100dvh-20px)] lg:overflow-y-auto lg:px-0 lg:pb-1">{panel}</aside>
     </div>
   );
 }

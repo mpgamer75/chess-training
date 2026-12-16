@@ -13,6 +13,7 @@ import { NavButtons } from '@/components/play/PlayClient';
 import { useKeyNav } from '@/components/game/useKeyNav';
 import { Button, Panel, Segmented } from '@/components/ui/controls';
 import { EvalGraph } from './EvalGraph';
+import CountUp from '@/components/reactbits/CountUp';
 import { getStore, type GameRecord } from '@/lib/client/store';
 import { analyzeGame, BAD_GRADES, GRADES, GRADE_ORDER, keyMoments, performanceFromAccuracy, type Analysis, type AnalyzeProgress, type Grade } from '@/lib/review';
 import { getAnalysisEngine, ENGINE_NAME } from '@/lib/engine/browser';
@@ -193,7 +194,7 @@ export function ReviewClient({ id }: { id: string }) {
                   {(['w', 'b'] as const).map((c) => (
                     <div key={c} className={`rounded-md border p-3 ${c === me ? 'border-ink bg-ink-tint' : 'border-rule'}`}>
                       <p className="truncate text-sm text-muted">{c === 'w' ? game.white : game.black}</p>
-                      <p className="text-[28px] leading-tight font-bold tabular">{analysis.acc[c]?.toFixed(1).replace('.', ',') ?? '-'}<span className="text-base font-semibold text-muted"> %</span></p>
+                      <p className="text-[28px] leading-tight font-bold tabular">{analysis.acc[c] != null ? <CountUp to={analysis.acc[c]!} decimals={1} duration={1.2} /> : '-'}<span className="text-base font-semibold text-muted"> %</span></p>
                       <p className="text-sm text-muted">Précision</p>
                       {perf?.[c] && <p className="mt-1 text-sm"><span className="font-semibold tabular">≈ {perf[c]}</span> <span className="text-muted">perf. estimée</span></p>}
                     </div>

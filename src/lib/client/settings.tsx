@@ -68,3 +68,17 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 }
 
 export const useSettings = () => useContext(Ctx);
+
+/** Thème réellement affiché (clair ou sombre), en suivant les changements. */
+export function useResolvedTheme(): 'light' | 'dark' {
+  const [t, setT] = useState<'light' | 'dark'>('light');
+  useEffect(() => {
+    const d = document.documentElement;
+    const read = () => setT(d.dataset.theme === 'dark' ? 'dark' : 'light');
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(d, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
+  return t;
+}

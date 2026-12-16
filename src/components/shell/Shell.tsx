@@ -57,7 +57,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const moreActive = moreItems.some((n) => isActive(pathname, n.href));
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[88px_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[76px_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-sheet focus:px-3 focus:py-2">Aller au contenu</a>
 
       {/* Rail (≥ 1024 px) */}
@@ -69,8 +69,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           const active = isActive(pathname, n.href);
           return (
             <Link key={n.href} href={n.href} aria-current={active ? 'page' : undefined}
-              className={`group flex flex-col items-center gap-1 rounded-md px-1 py-2 text-center text-[11px] leading-tight font-medium transition-colors ${active ? 'bg-white/15 text-[var(--rail-active)]' : 'hover:bg-white/8 hover:text-[var(--rail-active)]'}`}>
-              <n.icon size={24} weight={active ? 'fill' : 'regular'} />
+              className={`group flex flex-col items-center gap-1 rounded-md px-0.5 py-1.5 text-center text-[11px] leading-tight font-medium transition-colors ${active ? 'text-[var(--rail-active)]' : 'hover:text-[var(--rail-active)]'}`}>
+              <span className={`grid h-9 w-11 place-items-center rounded-lg transition-[background-color,transform] duration-150 group-active:scale-95 ${active ? 'bg-white shadow-[0_2px_8px_rgb(0_0_0/0.25)]' : 'group-hover:bg-white/12'}`} style={active ? { color: `var(--sec-${n.section})` } : undefined}>
+                <n.icon size={22} weight={active ? 'fill' : 'regular'} />
+              </span>
               <span className="condensed">{n.label}</span>
             </Link>
           );
@@ -91,7 +93,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             return (
               <li key={n.href}>
                 <Link href={n.href} aria-current={active ? 'page' : undefined} className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? 'text-[var(--rail-active)]' : ''}`}>
-                  <n.icon size={24} weight={active ? 'fill' : 'regular'} />
+                  <span className={`grid h-8 w-12 place-items-center rounded-full ${active ? 'bg-white' : ''}`} style={active ? { color: `var(--sec-${n.section})` } : undefined}>
+                    <n.icon size={22} weight={active ? 'fill' : 'regular'} />
+                  </span>
                   {n.label}
                 </Link>
               </li>

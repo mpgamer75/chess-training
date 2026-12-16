@@ -1,12 +1,14 @@
 'use client';
 // Mes parties : liste, filtres, import PGN, suppression avec annulation.
+import { SectionBand } from '@/components/ui/SectionBand';
+import { ClipboardText as ClipboardTextIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Chess } from 'chess.js';
 import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop } from '@phosphor-icons/react';
 import { getStore, type GameStore, type GameSummary } from '@/lib/client/store';
-import { Button, PageHeader, Panel, Segmented } from '@/components/ui/controls';
+import { Button, Panel, Segmented } from '@/components/ui/controls';
 import { cleanPgn, detectOpening, moveToUci } from '@/lib/chess';
 import { botElo, formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
 
@@ -51,12 +53,12 @@ export function GamesList() {
   }, [undo, store]);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 lg:px-8 lg:py-8">
-      <PageHeader title="Mes parties" lead={store ? (store.kind === 'neon' ? 'Enregistrées dans ta base Neon, avec leur analyse.' : "Enregistrées dans ce navigateur (aucune base configurée). Elles ne suivent pas sur un autre appareil.") : 'Chargement…'}>
+    <div className="mx-auto max-w-[1520px] px-4 py-6 lg:px-8 lg:py-7">
+      <SectionBand section="revue" icon={ClipboardTextIcon} title="Mes parties" lead={store ? (store.kind === 'neon' ? 'Enregistrées dans ta base Neon, avec leur analyse.' : "Enregistrées dans ce navigateur (aucune base configurée). Elles ne suivent pas sur un autre appareil.") : 'Chargement…'}>
         <div className="flex gap-2">
           <Button onClick={() => setImporting((v) => !v)} aria-expanded={importing}><UploadSimple size={18} />Importer un PGN</Button>
         </div>
-      </PageHeader>
+      </SectionBand>
 
       {importing && <ImportPanel onDone={(id) => router.push(`/revue/${id}?analyse=1`)} onCancel={() => setImporting(false)} />}
 

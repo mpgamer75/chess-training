@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowCounterClockwise, ArrowsClockwise, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, Flag, Lightbulb, Play, ChartLineUp, Robot } from '@phosphor-icons/react';
+import { Horse, ArrowCounterClockwise, ArrowsClockwise, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, Flag, Lightbulb, Play, ChartLineUp, Robot } from '@phosphor-icons/react';
 import { BOTS, findBot, type Bot } from '@/lib/bots';
 import { Board } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
@@ -13,6 +13,10 @@ import { Button, Segmented, Panel } from '@/components/ui/controls';
 import { useSettings } from '@/lib/client/settings';
 import { GRADES, BAD_GRADES } from '@/lib/review';
 import { fr } from '@/lib/chess';
+import { BotTile } from './BotTile';
+import { SparkLayer } from '@/components/game/SparkLayer';
+import { SectionBand } from '@/components/ui/SectionBand';
+import { eloBand } from '@/components/ui/sections';
 import { useBotGame, type GameConfig, type TimeControl } from './useBotGame';
 import { useKeyNav } from '@/components/game/useKeyNav';
 
@@ -21,7 +25,7 @@ const PREF = 'ee.play.v2';
 
 function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   return (
-    <span className="grid shrink-0 place-items-center rounded-md font-bold text-white" style={{ width: size, height: size, background: 'var(--ink-tint)', color: 'var(--ink)', fontSize: size * 0.36 }} aria-hidden>
+    <span className="grid shrink-0 place-items-center rounded-md font-bold text-white" style={{ width: size, height: size, background: eloBand(bot.elo).color, fontSize: size * 0.36 }} aria-hidden>
       {bot.initials}
     </span>
   );
@@ -61,25 +65,15 @@ function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
     { title: 'Experts et maîtres', bots: BOTS.filter((b) => b.elo >= 2000) },
   ];
   return (
-    <div className="mx-auto grid max-w-[1200px] gap-6 px-4 pt-6 pb-28 lg:grid-cols-[1fr_360px] lg:px-8 lg:py-8">
+    <div className="mx-auto grid max-w-[1680px] gap-6 px-4 pt-6 pb-28 lg:grid-cols-[1fr_380px] lg:px-8 lg:py-7">
       <div>
-        <h1 className="text-[28px] font-bold">Jouer contre un bot</h1>
-        <p className="mt-1 max-w-[60ch] text-muted">Chaque bot a un Elo calibré. Au-dessus de 1320, c&apos;est Stockfish 19 qui limite lui-même sa force ; en dessous, un joueur simulé qui commet les erreurs typiques de ce niveau.</p>
-        <div className="mt-6 grid gap-6">
+        <SectionBand section="jouer" icon={Horse} title="Jouer contre un bot" lead="Chaque bot a un Elo calibré. Au-dessus de 1320, c'est Stockfish 19 qui limite lui-même sa force ; en dessous, un joueur simulé ancré sur Stockfish 1320." />
+        <div className="grid gap-6">
           {groups.map((g) => (
             <section key={g.title}>
               <h2 className="mb-2 text-sm font-semibold text-muted">{g.title}</h2>
-              <div role="radiogroup" aria-label={g.title} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-                {g.bots.map((b) => (
-                  <button key={b.id} type="button" role="radio" aria-checked={b.id === botId} onClick={() => setBotId(b.id)}
-                    className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${b.id === botId ? 'border-ink bg-ink-tint' : 'border-rule bg-sheet hover:border-rule-strong'}`}>
-                    <BotAvatar bot={b} size={40} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold">{b.name}</span>
-                      <span className="block text-sm text-muted tabular">{b.elo}</span>
-                    </span>
-                  </button>
-                ))}
+              <div role="radiogroup" aria-label={g.title} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {g.bots.map((b) => <BotTile key={b.id} bot={b} selected={b.id === botId} onSelect={() => setBotId(b.id)} />)}
               </div>
             </section>
           ))}
@@ -160,6 +154,7 @@ export function PlayClient() {
         clockRunning={g.clockRunning(side)}
         thinking={isBot && g.thinking}
         note={isBot ? g.botSay : null}
+        avatarColor={isBot ? eloBand(bot.elo).color : undefined}
       />
     );
   };
@@ -184,6 +179,7 @@ export function PlayClient() {
       bottom={sideBar(topSide === 'w' ? 'b' : 'w')}
       evalBar={showEval ? <EvalBar value={g.evalW} orientation={orientation} /> : undefined}
       board={
+        <SparkLayer fire={!!youWon}>
         <Board
           fen={g.fen}
           orientation={orientation}
@@ -199,6 +195,7 @@ export function PlayClient() {
           hint={g.hint?.stage === 1 ? g.hint.from : null}
           label="Partie contre le bot"
         />
+        </SparkLayer>
       }
       below={
         <div className="grid gap-2 lg:hidden">
@@ -238,7 +235,7 @@ export function PlayClient() {
             </Panel>
           ) : (
             coach && settings.coach && (
-              <Panel className="p-4" aria-live="polite">
+              <Panel className="p-4" aria-live="polite" role="region" aria-label="Note du coach">
                 <div className="flex items-start gap-3">
                   <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-sm font-extrabold text-white" style={{ background: GRADES[coach.grade].color }}>{GRADES[coach.grade].symbol}</span>
                   <div className="min-w-0">
