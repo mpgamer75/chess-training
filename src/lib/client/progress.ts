@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 interface Progress {
-  lessons: Record<string, { step: number; total: number; done: boolean; at: string }>;
+  /** `solved` : indices des étapes réussies (questions, exercices, pratique), gardés d'une visite à l'autre. */
+  lessons: Record<string, { step: number; total: number; done: boolean; at: string; solved?: number[] }>;
   puzzles: Record<string, { solved: boolean; tries: number; at: string }>;
   /** Classement d'exercices, façon chess.com (départ 800). */
   puzzleRating: number;
@@ -48,11 +49,13 @@ export function useProgress() {
       window.removeEventListener('storage', sync);
     };
   }, []);
-  const lessonStep = useCallback((id: string, step: number, total: number) => {
+  /** `solved` : toutes les questions et tous les exercices de la leçon sont réussis. Ouvrir la dernière étape ne suffit pas. */
+  const lessonStep = useCallback((id: string, step: number, total: number, solved: boolean, solvedSteps: number[] = []) => {
     const cur = read();
     const prev = cur.lessons[id];
-    const done = prev?.done || step >= total;
-    write({ ...cur, lessons: { ...cur.lessons, [id]: { step: Math.max(prev?.step ?? 0, step), total, done, at: new Date().toISOString() } } });
+    const done = prev?.done || (step >= total && solved);
+    const merged = [...new Set([...(prev?.solved ?? []), ...solvedSteps])].sort((a, b) => a - b);
+    write({ ...cur, lessons: { ...cur.lessons, [id]: { step: Math.max(prev?.step ?? 0, step), total, done, at: new Date().toISOString(), solved: merged } } });
   }, []);
   const puzzleResult = useCallback((id: string, rating: number, solved: boolean) => {
     const cur = read();

@@ -11,11 +11,11 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { href: '/', label: 'Accueil', icon: House, mobile: true, section: 'jouer' },
+  { href: '/', label: 'Accueil', icon: House, section: 'jouer' },
   { href: '/jouer', label: 'Jouer', icon: Horse, mobile: true, section: 'jouer' },
   { href: '/cours', label: 'Cours', icon: GraduationCap, mobile: true, section: 'cours' },
   { href: '/exercices', label: 'Exercices', icon: PuzzlePiece, mobile: true, section: 'exo' },
-  { href: '/revue', label: 'Mes parties', icon: ClipboardText, section: 'revue' },
+  { href: '/revue', label: 'Mes parties', icon: ClipboardText, mobile: true, section: 'revue' },
   { href: '/stats', label: 'Progrès', icon: ChartBar, section: 'revue' },
   { href: '/ouvertures', label: 'Ouvertures', icon: BookOpenText, section: 'ouv' },
   { href: '/mats', label: 'Mats', icon: Crosshair, section: 'mats' },

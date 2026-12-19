@@ -1,7 +1,9 @@
 'use client';
-import { X } from '@phosphor-icons/react';
+import { useRef, useState } from 'react';
+import { DownloadSimple, UploadSimple, X } from '@phosphor-icons/react';
 import { useSettings, type Settings } from '@/lib/client/settings';
-import { Segmented, Toggle } from '@/components/ui/controls';
+import { Button, Segmented, Toggle } from '@/components/ui/controls';
+import { exportBackup, importBackup, parseBackup } from '@/lib/client/backup';
 
 const BOARDS: { id: Settings['board']; name: string; light: string; dark: string }[] = [
   { id: 'encre', name: 'Encre', light: '#e8ecf5', dark: '#8195c3' },
@@ -10,6 +12,41 @@ const BOARDS: { id: Settings['board']; name: string; light: string; dark: string
   { id: 'ardoise', name: 'Ardoise', light: '#d9dde3', dark: '#6f7d8c' },
   { id: 'carbone', name: 'Carbone', light: '#f3f1e6', dark: '#c8a7b2' },
 ];
+
+function BackupSection() {
+  const file = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const download = () => {
+    const b = exportBackup();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `echiquier-ecole-progression-${b.at.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus({ ok: true, text: 'Sauvegarde téléchargée. Ouvre-la sur ton autre appareil avec « Importer ».' });
+  };
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    const r = parseBackup(await f.text());
+    if ('error' in r) return setStatus({ ok: false, text: r.error });
+    importBackup(r.data);
+    setStatus({ ok: true, text: 'Progression importée. La page va se recharger.' });
+    setTimeout(() => window.location.reload(), 900);
+  };
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-semibold text-muted">Ma progression</span>
+      <p className="text-sm text-muted">Leçons, exercices, erreurs à revoir et réglages sont gardés dans ce navigateur seulement. Exporte-les pour les retrouver sur un autre appareil.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={download}><DownloadSimple size={16} />Exporter ma progression</Button>
+        <Button size="sm" onClick={() => file.current?.click()}><UploadSimple size={16} />Importer une sauvegarde</Button>
+        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
+      </div>
+      {status && <p className={`text-sm ${status.ok ? 'text-ok' : 'text-danger'}`} role={status.ok ? 'status' : 'alert'}>{status.text}</p>}
+    </div>
+  );
+}
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { settings: s, set } = useSettings();
@@ -45,6 +82,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <Toggle label="Sons" checked={s.sound} onChange={(sound) => set({ sound })} />
         <Toggle label="Animer les pièces" checked={s.animation} onChange={(animation) => set({ animation })} />
       </div>
+      <BackupSection />
     </div>
   );
 }

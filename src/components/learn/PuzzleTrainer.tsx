@@ -1,11 +1,13 @@
 'use client';
 // Exercices : un exercice adapté à ton classement, thème au choix, série en cours et meilleure série.
+// Onglet « Mes erreurs » : les positions ratées dans tes parties, en répétition espacée.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Fire, Trophy } from '@phosphor-icons/react';
 import { EXERCISES, type Exercise } from '@/content/exercises';
 import { Board } from '@/components/board/Board';
 import { SparkLayer } from '@/components/game/SparkLayer';
-import { Button, Panel } from '@/components/ui/controls';
+import { Button, Panel, Segmented } from '@/components/ui/controls';
+import { MistakesDrill } from './MistakesDrill';
 import { usePuzzle } from './usePuzzle';
 import { PuzzleFeedback } from './LessonPlayer';
 import { useProgress } from '@/lib/client/progress';
@@ -20,7 +22,16 @@ function choose(list: Exercise[], rating: number, seen: Record<string, { solved:
   return near[Math.floor(Math.random() * near.length)] ?? list[0];
 }
 
-export function PuzzleTrainer() {
+export type TrainerMode = 'classes' | 'erreurs';
+
+export function PuzzleTrainer({ initialId, initialMode = 'classes' }: { initialId?: string; initialMode?: TrainerMode }) {
+  const [mode, setMode] = useState<TrainerMode>(initialMode);
+  const modeSwitch = <Segmented className="w-full" label="Type d'exercices" value={mode} onChange={setMode} options={[{ value: 'classes', label: 'Exercices classés' }, { value: 'erreurs', label: 'Mes erreurs' }]} />;
+  if (mode === 'erreurs') return <MistakesDrill modeSwitch={modeSwitch} />;
+  return <RatedTrainer initialId={initialId} modeSwitch={modeSwitch} />;
+}
+
+function RatedTrainer({ initialId, modeSwitch }: { initialId?: string; modeSwitch: React.ReactNode }) {
   const { progress, puzzleResult } = useProgress();
   const [theme, setTheme] = useState('Tous');
   const [current, setCurrent] = useState<Exercise | null>(null);
@@ -29,16 +40,22 @@ export function PuzzleTrainer() {
   useEffect(() => {
     ratingRef.current = progress.puzzleRating;
   }, [progress.puzzleRating]);
+  // Exercice demandé par l'adresse (?id=, exercice du jour), seulement pour le premier.
+  const wantedRef = useRef(initialId);
 
   const nextPuzzle = useCallback(() => setCurrent((c) => choose(list, ratingRef.current, progress.puzzles, c?.id)), [list, progress.puzzles]);
   // Premier exercice (et changement de thème).
-  useEffect(() => setCurrent(choose(list, ratingRef.current, {}, undefined)), [list]);
+  useEffect(() => {
+    const wanted = wantedRef.current ? EXERCISES.find((e) => e.id === wantedRef.current) : undefined;
+    wantedRef.current = undefined;
+    setCurrent(wanted ?? choose(list, ratingRef.current, {}, undefined));
+  }, [list]);
 
   if (!current) return null;
-  return <PuzzleView key={current.id} ex={current} onNext={nextPuzzle} theme={theme} setTheme={setTheme} rating={progress.puzzleRating} streak={progress.streak} best={progress.bestStreak} solvedCount={Object.values(progress.puzzles).filter((p) => p.solved).length} onResult={(ok) => puzzleResult(current.id, current.rating, ok)} />;
+  return <PuzzleView key={current.id} ex={current} onNext={nextPuzzle} theme={theme} setTheme={setTheme} modeSwitch={modeSwitch} rating={progress.puzzleRating} streak={progress.streak} best={progress.bestStreak} solvedCount={Object.values(progress.puzzles).filter((p) => p.solved).length} onResult={(ok) => puzzleResult(current.id, current.rating, ok)} />;
 }
 
-function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedCount, onResult }: { ex: Exercise; onNext: () => void; theme: string; setTheme: (t: string) => void; rating: number; streak: number; best: number; solvedCount: number; onResult: (ok: boolean) => void }) {
+function PuzzleView({ ex, onNext, theme, setTheme, modeSwitch, rating, streak, best, solvedCount, onResult }: { ex: Exercise; onNext: () => void; theme: string; setTheme: (t: string) => void; modeSwitch: React.ReactNode; rating: number; streak: number; best: number; solvedCount: number; onResult: (ok: boolean) => void }) {
   const p = usePuzzle(ex.fen, ex.solution, ex.accept);
   const reported = useRef(false);
   const [delta, setDelta] = useState<number | null>(null);
@@ -60,6 +77,7 @@ function PuzzleView({ ex, onNext, theme, setTheme, rating, streak, best, solvedC
         </SparkLayer>
       </div>
       <aside className="flex flex-col gap-3 px-3 pb-8 lg:px-0">
+        {modeSwitch}
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Classement" value={rating} extra={delta != null ? <span className={delta >= 0 ? 'text-ok' : 'text-danger'}>{delta >= 0 ? '+' : ''}{delta}</span> : null} />
           <Stat label="Série" value={streak} icon={<Fire size={16} weight="fill" className="text-ink" />} />

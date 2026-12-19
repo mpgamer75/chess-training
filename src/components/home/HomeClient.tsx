@@ -54,12 +54,12 @@ export function HomeClient() {
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {last && (
-            <Link href={`/jouer?bot=${last.id}&color=r`} className="inline-flex h-12 items-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
+            <Link href={`/jouer?bot=${last.id}`} className="inline-flex h-12 items-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
               Revanche contre {last.name} ({last.elo})<ArrowRight size={18} weight="bold" />
             </Link>
           )}
           {suggestions.filter((b) => b.id !== last?.id).map((b) => (
-            <Link key={b.id} href={`/jouer?bot=${b.id}&color=r`} className="inline-flex h-12 items-center gap-2.5 rounded-md border border-rule-strong bg-sheet pr-4 pl-1.5 font-semibold hover:border-ink">
+            <Link key={b.id} href={`/jouer?bot=${b.id}`} className="inline-flex h-12 items-center gap-2.5 rounded-md border border-rule-strong bg-sheet pr-4 pl-1.5 font-semibold hover:border-ink">
               <span className="grid h-9 w-9 place-items-center rounded-[5px] text-sm font-extrabold text-white" style={{ background: eloBand(b.elo).color }} aria-hidden>{b.initials}</span>
               {b.name}<span className="font-normal text-muted tabular">{b.elo}</span>
             </Link>
@@ -71,7 +71,7 @@ export function HomeClient() {
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel className="p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('exo')} aria-hidden><PuzzlePiece size={20} weight="fill" /></span>Exercice du jour</h2>
-          <Link href="/exercices" className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
+          <Link href={`/exercices?id=${encodeURIComponent(daily.id)}`} className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
             <span className="pointer-events-none block"><Board fen={dailyFen} orientation={dailyFen.split(' ')[1] as 'w' | 'b'} coordinates={false} animate={false} label="Exercice du jour" /></span>
             <span>
               <span className="block font-semibold">{daily.theme}</span>

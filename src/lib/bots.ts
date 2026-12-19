@@ -2,9 +2,11 @@
 // - De 1320 à 3190 : Stockfish limite lui-même sa force (UCI_LimitStrength + UCI_Elo), calibration faite par
 //   l'équipe Stockfish contre des moteurs de référence. On garde un temps de réflexion proche d'une partie rapide.
 // - Sous 1320 : Stockfish ne descend pas plus bas. On simule un joueur débutant : recherche courte en MultiPV,
-//   choix au hasard pondéré par la perte (softmax), et une probabilité de coup quelconque qui baisse avec l'Elo.
+//   choix au hasard pondéré par la perte (softmax), et des fautes « humaines » dont la fréquence baisse avec l'Elo.
+//   Une faute humaine n'est pas un coup au hasard : le bot joue un coup naturel (prise, échec, développement, centre)
+//   sans regarder la réponse adverse. Il prend les pièces offertes et voit les mats en un, mais laisse des pièces en prise.
 //   Ces paramètres sont vérifiés par tests/ladder (npm run test:ladder) : chaque bot doit battre le précédent.
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import type { Engine, EngineLine } from './engine/uci';
 import { OPENINGS } from '@/content/openings';
 import { MATE_SCORE, moveToUci, tryMove } from './chess';
@@ -47,21 +49,28 @@ export interface WeakParams {
   multipv: number;
   /** Température du softmax, en centipions. */
   temperature: number;
-  /** Probabilité de jouer un coup légal quelconque. */
-  random: number;
+  /** Probabilité de jouer un coup « humain » qui ne regarde pas la réponse adverse (faute de débutant). */
+  mistake: number;
+  /** Bruit ajouté au choix du coup humain, en centièmes de pion. */
+  noise: number;
+  /** Probabilité de remarquer qu'une pièce va rester en prise avant de la jouer. */
+  care: number;
 }
 
 /** Paramètres du joueur simulé sous 1320, interpolés entre des points calibrés. */
 export function weakParams(elo: number): WeakParams {
-  // Ancré sur Stockfish UCI_Elo 1320 (700 ms par coup) : le point 1320 y marque 5 sur 10 (tests/ladder/anchor.test.ts).
+  // Ancré sur Stockfish UCI_Elo 1320 (700 ms par coup) : tests/ladder/anchor.test.ts.
+  // Comparé à l'ancienne version (coups au hasard) par tests/ladder/versus-old.test.ts : un peu plus fort à Elo égal.
+  // Recherche (profondeur, MultiPV, température) reprise de la version calibrée précédente ; la fréquence des fautes
+  // humaines est réglée pour que chaque point batte l'ancienne version au même Elo avec environ 60 à 65 % des points.
   const pts: [number, WeakParams][] = [
-    [250, { depth: 1, multipv: 14, temperature: 420, random: 0.38 }],
-    [400, { depth: 1, multipv: 12, temperature: 330, random: 0.28 }],
-    [600, { depth: 1, multipv: 10, temperature: 260, random: 0.2 }],
-    [800, { depth: 1, multipv: 8, temperature: 200, random: 0.14 }],
-    [1000, { depth: 2, multipv: 8, temperature: 160, random: 0.1 }],
-    [1200, { depth: 2, multipv: 7, temperature: 120, random: 0.07 }],
-    [1320, { depth: 3, multipv: 6, temperature: 90, random: 0.05 }],
+    [250, { depth: 1, multipv: 14, temperature: 420, mistake: 0.85, noise: 160, care: 0.1 }],
+    [400, { depth: 1, multipv: 12, temperature: 330, mistake: 0.67, noise: 140, care: 0.2 }],
+    [600, { depth: 1, multipv: 10, temperature: 260, mistake: 0.48, noise: 120, care: 0.3 }],
+    [800, { depth: 1, multipv: 8, temperature: 200, mistake: 0.22, noise: 100, care: 0.45 }],
+    [1000, { depth: 2, multipv: 8, temperature: 160, mistake: 0.16, noise: 80, care: 0.6 }],
+    [1200, { depth: 2, multipv: 7, temperature: 120, mistake: 0.14, noise: 60, care: 0.75 }],
+    [1320, { depth: 3, multipv: 6, temperature: 90, mistake: 0.09, noise: 50, care: 0.85 }],
   ];
   if (elo <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) {
@@ -70,10 +79,84 @@ export function weakParams(elo: number): WeakParams {
       const [e1, b] = pts[i];
       const t = (elo - e0) / (e1 - e0);
       const lerp = (x: number, y: number) => x + (y - x) * t;
-      return { depth: Math.round(lerp(a.depth, b.depth)), multipv: Math.round(lerp(a.multipv, b.multipv)), temperature: lerp(a.temperature, b.temperature), random: lerp(a.random, b.random) };
+      return {
+        depth: Math.round(lerp(a.depth, b.depth)),
+        multipv: Math.round(lerp(a.multipv, b.multipv)),
+        temperature: lerp(a.temperature, b.temperature),
+        mistake: lerp(a.mistake, b.mistake),
+        noise: lerp(a.noise, b.noise),
+        care: lerp(a.care, b.care),
+      };
     }
   }
   return pts[pts.length - 1][1];
+}
+
+const VALUE: Record<string, number> = { p: 100, n: 300, b: 310, r: 500, q: 900, k: 0 };
+const CENTER = new Set(['d4', 'e4', 'd5', 'e5']);
+const NEAR_CENTER = new Set(['c3', 'd3', 'e3', 'f3', 'c4', 'f4', 'c5', 'f5', 'c6', 'd6', 'e6', 'f6']);
+
+/** La pièce posée en `sq` peut-elle être prise avec profit au coup suivant ? Vue simple : attaquée et non défendue, ou attaquée par moins cher. */
+function hangs(c: Chess, sq: Square, value: number): boolean {
+  const me = c.get(sq)?.color;
+  if (!me) return false;
+  const them = me === 'w' ? 'b' : 'w';
+  const attackers = c.attackers(sq, them);
+  if (!attackers.length) return false;
+  if (!c.isAttacked(sq, me)) return true;
+  const cheapest = Math.min(...attackers.map((a) => VALUE[c.get(a)?.type ?? 'q']));
+  return cheapest < value;
+}
+
+/**
+ * Coup « humain » d'un débutant : il cherche ce que son coup lui rapporte tout de suite (prise, mat, échec, promotion,
+ * développement, centre) mais ne regarde pas la réponse adverse, sauf s'il fait attention (`care`). Fonction pure, testée.
+ */
+export function humanMove(fen: string, p: Pick<WeakParams, 'noise' | 'care'>, rng: () => number): string | null {
+  const c = new Chess(fen);
+  const legal = c.moves({ verbose: true });
+  if (!legal.length) return null;
+  const opening = c.moveNumber() <= 10;
+  const careful = rng() < p.care;
+  let best: string | null = null;
+  let bestScore = -Infinity;
+  for (const m of legal) {
+    let score = 0;
+    if (m.captured) score += VALUE[m.captured];
+    if (m.promotion) score += VALUE[m.promotion] - 100;
+    const after = new Chess(fen);
+    after.move(m);
+    if (after.isCheckmate()) score += 100000;
+    else if (after.isStalemate()) score -= 50; // un débutant ne voit pas toujours le pat, mais ne le cherche pas
+    else if (after.inCheck()) score += 45;
+    if (opening) {
+      const back = m.color === 'w' ? '1' : '8';
+      if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === back) score += 35;
+      if (m.flags.includes('k') || m.flags.includes('q')) score += 60;
+      if (m.piece === 'k' && !m.flags.includes('k') && !m.flags.includes('q')) score -= 60;
+      if (m.piece === 'q' && c.moveNumber() <= 4) score -= 15;
+    }
+    if (CENTER.has(m.to) && (m.piece === 'p' || m.piece === 'n')) score += 25;
+    else if (NEAR_CENTER.has(m.to) && m.piece !== 'k') score += 8;
+    if (careful && hangs(after, m.to as Square, VALUE[m.promotion ?? m.piece])) score -= VALUE[m.promotion ?? m.piece];
+    score += rng() * p.noise;
+    if (score > bestScore) {
+      bestScore = score;
+      best = moveToUci(m);
+    }
+  }
+  return best;
+}
+
+/** Coup du joueur simulé (sous 1320) : faute humaine ou choix pondéré parmi les meilleurs coups de Stockfish. */
+export async function weakMove(engine: Engine, fen: string, p: WeakParams, rng: () => number = Math.random): Promise<string | null> {
+  const c = new Chess(fen);
+  const legal = c.moves({ verbose: true });
+  if (!legal.length) return null;
+  // La faute humaine trouve quand même les mats en un et les prises gratuites, comme un vrai débutant.
+  if (rng() < p.mistake) return humanMove(fen, p, rng);
+  const r = await engine.search(fen, { depth: p.depth, multipv: Math.min(p.multipv, legal.length), skill: 20 });
+  return softmaxPick(r.lines, p.temperature, rng()) ?? r.best ?? moveToUci(legal[0]);
 }
 
 const lineCp = (l: EngineLine) => (l.mate != null ? (l.mate > 0 ? MATE_SCORE - l.mate * 10 : -MATE_SCORE - l.mate * 10) : (l.cp ?? 0));
@@ -131,13 +214,5 @@ export async function pickBotMove(engine: Engine, fen: string, sans: string[], b
     const r = await engine.search(fen, { movetime, elo: bot.elo >= 3190 ? 3190 : bot.elo, multipv: 1 });
     return r.best ?? moveToUci(legal[0]);
   }
-  const p = weakParams(bot.elo);
-  if (rng() < p.random) {
-    // Même un débutant prend souvent une pièce gratuite qui se présente : la moitié des coups « quelconques » sont des prises.
-    const caps = legal.filter((m) => m.captured);
-    const pool = caps.length && rng() < 0.5 ? caps : legal;
-    return moveToUci(pool[Math.floor(rng() * pool.length)]);
-  }
-  const r = await engine.search(fen, { depth: p.depth, multipv: Math.min(p.multipv, legal.length), skill: 20 });
-  return softmaxPick(r.lines, p.temperature, rng()) ?? r.best ?? moveToUci(legal[0]);
+  return weakMove(engine, fen, weakParams(bot.elo), rng);
 }

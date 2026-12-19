@@ -7,6 +7,8 @@ export interface UciTransport {
   /** Branche l'unique écouteur de lignes de sortie. */
   listen(onLine: (line: string) => void): void;
   terminate(): void;
+  /** Appelé si le moteur plante (Worker qui ne charge pas, mémoire). Facultatif. */
+  onError?(cb: (message: string) => void): void;
 }
 
 /** Une ligne principale. Le score est du point de vue du camp au trait. */
@@ -40,7 +42,12 @@ export interface SearchOptions {
   onInfo?: (lines: EngineLine[], depth: number) => void;
   /** Une recherche interruptible est arrêtée dès qu'une autre arrive (analyse en continu). */
   interruptible?: boolean;
+  /** Délai de garde en ms. Par défaut : movetime + 10 s, 10 min pour une analyse continue, 120 s sinon. Au-delà, `stop` ; sans réponse 3 s plus tard, le moteur est déclaré perdu. */
+  timeout?: number;
 }
+
+/** Erreur levée quand le moteur ne répond plus : l'appelant peut en recréer un. */
+export class EngineError extends Error {}
 
 export function parseInfo(line: string): EngineLine | null {
   if (!line.startsWith('info ') || !line.includes(' pv ') || /\b(lower|upper)bound\b/.test(line)) return null;
@@ -73,11 +80,11 @@ interface Job {
 
 export class Engine {
   private queue: Job[] = [];
-  private current: (Job & { lines: Map<number, EngineLine>; depth: number; stopping: boolean; started: boolean }) | null = null;
+  private current: (Job & { lines: Map<number, EngineLine>; depth: number; stopping: boolean; started: boolean; watchdog?: ReturnType<typeof setTimeout> }) | null = null;
   private options = new Map<string, string>();
   private readyWaiters: (() => void)[] = [];
   private uciOk: Promise<void>;
-  private dead = false;
+  private isDead = false;
 
   constructor(private transport: UciTransport) {
     let resolveUci!: () => void;
@@ -85,7 +92,32 @@ export class Engine {
     transport.listen((raw) => {
       for (const line of String(raw).split('\n')) this.onLine(line.trim(), resolveUci);
     });
+    transport.onError?.((msg) => this.fail(msg));
     transport.send('uci');
+  }
+
+  /** Vrai quand le moteur a planté ou ne répond plus : il faut en créer un autre. */
+  get dead(): boolean {
+    return this.isDead;
+  }
+
+  /** Le moteur est perdu : toutes les recherches en attente échouent, au lieu de rester bloquées. */
+  private fail(message: string) {
+    if (this.isDead) return;
+    this.isDead = true;
+    const err = new EngineError(message || 'Le moteur ne répond pas.');
+    const cur = this.current;
+    this.current = null;
+    if (cur) {
+      if (cur.watchdog) clearTimeout(cur.watchdog);
+      cur.reject(err);
+    }
+    for (const j of this.queue.splice(0)) j.reject(err);
+    try {
+      this.transport.terminate();
+    } catch {
+      /* déjà arrêté */
+    }
   }
 
   /** Résout quand le moteur a répondu `uciok`. */
@@ -95,7 +127,7 @@ export class Engine {
 
   /** Lance une recherche. Les recherches passent une par une ; une recherche interruptible cède sa place. */
   search(fen: string, opts: SearchOptions = {}): Promise<SearchResult> {
-    if (this.dead) return Promise.reject(new Error('Moteur arrêté.'));
+    if (this.isDead) return Promise.reject(new EngineError('Moteur arrêté.'));
     return new Promise((resolve, reject) => {
       // Une analyse en continu qui attend encore dans la file n'a plus de raison d'être.
       this.queue = this.queue.filter((j) => {
@@ -133,7 +165,7 @@ export class Engine {
   }
 
   terminate(): void {
-    this.dead = true;
+    this.isDead = true;
     this.cancelAll();
     this.transport.terminate();
   }
@@ -169,6 +201,15 @@ export class Engine {
     if (cur) {
       cur.started = true;
       if (cur.stopping) this.transport.send('stop');
+      // Garde : si le moteur ne rend pas de coup à temps, on l'arrête, puis on le déclare perdu.
+      const limit = o.timeout ?? (o.movetime ? o.movetime + 10_000 : o.interruptible ? 600_000 : 120_000);
+      cur.watchdog = setTimeout(() => {
+        if (this.current !== cur) return;
+        this.transport.send('stop');
+        cur.watchdog = setTimeout(() => {
+          if (this.current === cur) this.fail('Le moteur ne répond pas.');
+        }, 3000);
+      }, limit);
     }
   }
 
@@ -203,6 +244,7 @@ export class Engine {
         depth: cur.depth,
       };
       this.current = null;
+      if (cur.watchdog) clearTimeout(cur.watchdog);
       cur.resolve(result);
       this.pump();
     }

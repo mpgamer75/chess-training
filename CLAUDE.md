@@ -24,16 +24,17 @@ Ce fichier est lu par Claude Code à chaque session. Il dit ce que fait l'app, p
 | Route | Contenu |
 |---|---|
 | `/` | Accueil : revanche, bots à ton niveau, exercice du jour, leçon en cours, dernières parties. |
-| `/jouer` (`?bot=<id>&color=w\|b\|r`) | Partie contre 14 bots de 250 à 3190, pendule facultative, coach, indice, reprise, prémouvements, sauvegarde auto. |
+| `/jouer` (`?bot=<id>&color=w\|b\|r&fen=`) | Partie contre 14 bots de 250 à 3190, pendule facultative, coach, indice, reprise, prémouvements, sauvegarde auto. Partie en cours gardée après chaque coup (`ee.ongoing.v1`) et proposée à la reprise. `?fen=` : partie depuis une position (boutons dans la revue et l'analyse). Sans `color`, les raccourcis reprennent la couleur et la cadence de la dernière partie. |
 | `/cours`, `/cours/[id]` | Leçons interactives par unités (bases, ouverture, tactique, stratégie, finales), progression. |
-| `/exercices` | Exercices classés (tactiques + puzzles des leçons + motifs de mat), classement façon chess.com, série. |
+| `/exercices` (`?id=`, `?mode=erreurs`) | Exercices classés (tactiques + puzzles des leçons + motifs de mat), classement façon chess.com, série. Mode « Mes erreurs » : les erreurs, gaffes et occasions manquées de mes parties analysées, revues en répétition espacée (1, 3, 7, 21 jours, `ee.mistakes.v1`). |
 | `/ouvertures`, `/ouvertures/[id]` | 28 lignes commentées, mode « Rejoue la ligne ». |
 | `/mats`, `/mats/[id]` | 16 mats construits depuis le premier coup (construction, à toi, reconnaître) et 15 motifs. |
 | `/parties`, `/parties/[id]` | 6 parties célèbres commentées, mode « Devine le coup ». |
-| `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN, revue complète façon chess.com. |
+| `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN ou depuis chess.com / Lichess par pseudo, revue complète façon chess.com. |
 | `/stats` | Progrès : précision dans le temps, grille contre les bots, notes, ouvertures, tes erreurs en exercices. |
 | `/analyse` (`?fen=`) | Analyse libre, 3 lignes, chemin vers le mat expliqué. |
 | `/api/health`, `/api/games`, `/api/games/[id]` | API Neon. |
+| `/api/import` (`?site=chesscom\|lichess&user=&max=`) | Dernières parties publiques d'un joueur, lues par le serveur (la CSP interdit l'appel depuis le navigateur). Code d'accès, pas de base. |
 
 Les anciennes adresses `#cours`, `#revue-<id>`… sont redirigées par la coque (`Shell.tsx`).
 
@@ -72,7 +73,8 @@ legacy/                   ancienne version (page unique), gardée pour référen
 
 - **Moteur :** toujours passer par `Engine.search()` ; une recherche `interruptible` (analyse continue) cède sa place à la suivante. Un `stop` envoyé avant le `go` est différé (sinon il est perdu).
 - **Stockage :** si `/api/health` répond `db: true`, `getStore()` renvoie l'adaptateur Neon, sinon localStorage (60 parties). Le code client est le même.
-- **Progression des leçons et exercices :** dans le navigateur seulement, car le rôle Neon `chess_app` ne peut pas créer de table.
+- **Progression des leçons et exercices :** dans le navigateur seulement, car le rôle Neon `chess_app` ne peut pas créer de table. Réglages > « Exporter ma progression » sauvegarde toutes les clés `ee.*` sauf le code d'accès (`src/lib/client/backup.ts`). Une leçon n'est terminée que si toutes ses questions, exercices et pratiques sont réussis (étapes réussies gardées dans `solved`).
+- **Moteur planté :** une recherche sans réponse est arrêtée (garde : movetime + 10 s, 120 s, 10 min en analyse continue) puis le moteur est déclaré perdu ; `getEngine()` en recrée un, le bot réessaie une fois puis propose « Relancer le bot ».
 
 ## Base Neon (production)
 
@@ -119,8 +121,10 @@ Après chaque modification : `npm run typecheck && npm run lint && npm test`, pu
 ## Bots
 
 - De 1320 à 3190 : `UCI_LimitStrength` + `UCI_Elo` de Stockfish (calibration de l'équipe Stockfish). Temps de réflexion 0,7 à 1,5 s.
-- Sous 1320 : joueur simulé (`weakParams`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), probabilité de coup quelconque qui baisse avec l'Elo. **Ancré sur Stockfish UCI_Elo 1320 à 700 ms** (`tests/ladder/anchor.test.ts`) : le point 1320 y marque 5/10, le point 1200 4/10 (attendu 3,3), le point 1000 2,5/10 (attendu 1,3). L'échelle `tests/ladder/bot-ladder.test.ts` vérifie que chaque bot bat le précédent (de 250 à 1800). Petits échantillons : c'est un ordre vérifié et un ancrage approximatif, pas une mesure fine. Une première version, plus forte d'environ 300 à 400 points, a été corrigée grâce à ces tests.
+- Sous 1320 : joueur simulé (`weakParams`, `weakMove`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), et **fautes humaines** (`humanMove`) dont la fréquence (`mistake`) baisse avec l'Elo. Une faute humaine n'est jamais un coup au hasard : le bot joue le coup qui lui rapporte le plus tout de suite (mat, prise, promotion, échec, développement, centre) sans regarder la réponse adverse, sauf s'il fait attention (`care`, qui monte avec l'Elo). Il prend donc les pièces offertes et voit les mats en un, mais laisse des pièces en prise, comme un débutant.
+- Calibration de décembre 2026, demandée « un peu plus fort » que la version à coups au hasard : `tests/ladder/versus-old.test.ts` (nouveau contre ancien au même Elo, 24 parties) donne 62 à 69 % (250 : 15/24, 1200 : 16,5/24). `tests/ladder/bot-ladder.test.ts` (16 parties par paire) : Inès bat Léo 11,5/16, Hugo bat Inès 11/16, Camille bat Hugo 9,5/16, Mathis bat Camille 14/16, Chloé bat Mathis 15/16, Antoine (Stockfish 1400) bat Chloé 15/16. Ancrage contre Stockfish UCI_Elo 1320 à 700 ms (`tests/ladder/anchor.test.ts`, `SIM_ELO=1320`, 16 parties) : le point 1320 marque 10/16 (l'ancien 5/10), le point 1200 7,5/16 (l'ancien 4/10). Une première version trop forte (+250 à +450 points, Chloé battait Antoine) a été corrigée grâce à ces tests. Petits échantillons : un ordre vérifié et un ancrage approximatif, pas une mesure fine.
 - Ouvertures préférées par bot (`book`), temps « humain » d'au moins 0,75 s.
+- `tests/ladder/strength.test.ts` : chaque bot joue contre lui-même avec ses réglages réels, puis la revue de l'app (profondeur 12) donne sa précision et sa « performance estimée ». Mesure de décembre 2026, avant les fautes humaines (4 parties par bot) : performance au-dessus de l'Elo affiché à tous les niveaux (Léo 250 → 825, Mathis 1000 → 1425, Sofia 1600 → 2025, Élise 2500 → 2525). L'auto-jeu gonfle la précision : c'est un repère, pas une preuve.
 
 ## Comportements chess.com à conserver
 

@@ -19,15 +19,28 @@ const AUTOPLAY_MS = 1800;
 
 export function LessonPlayer({ lesson, next }: { lesson: Lesson; next?: { id: string; title: string } | null }) {
   const [idx, setIdx] = useState(0);
-  const { lessonStep } = useProgress();
+  const { lessonStep, progress } = useProgress();
   const step = lesson.steps[idx];
   const total = lesson.steps.length;
-  const [stepDone, setStepDone] = useState<boolean[]>(() => lesson.steps.map((s) => s.kind === 'text'));
-  const markDone = useCallback((i: number) => setStepDone((d) => (d[i] ? d : d.map((v, k) => (k === i ? true : v)))), []);
+  const saved = progress.lessons[lesson.id];
+  const [stepDone, setStepDone] = useState<boolean[]>(() => lesson.steps.map((s) => s.kind === 'text' || s.kind === 'demo'));
+  // Étapes déjà réussies lors d'une visite précédente (la progression est lue après le montage).
+  const savedKey = (saved?.solved ?? []).join(',');
   useEffect(() => {
-    lessonStep(lesson.id, idx + 1, total);
-  }, [idx, lesson.id, total, lessonStep]);
-  const finished = idx === total - 1 && stepDone[idx];
+    if (!savedKey) return;
+    const ids = savedKey.split(',').map(Number);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStepDone((d) => (ids.every((i) => d[i] !== false) ? d : d.map((v, k) => v || ids.includes(k))));
+  }, [savedKey]);
+  const markDone = useCallback((i: number) => setStepDone((d) => (d[i] ? d : d.map((v, k) => (k === i ? true : v)))), []);
+  const allSolved = stepDone.every(Boolean);
+  const solvedKey = stepDone.map((d, i) => (d && lesson.steps[i].kind !== 'text' && lesson.steps[i].kind !== 'demo' ? i : -1)).filter((i) => i >= 0).join(',');
+  useEffect(() => {
+    lessonStep(lesson.id, idx + 1, total, allSolved, solvedKey ? solvedKey.split(',').map(Number) : []);
+  }, [idx, lesson.id, total, lessonStep, allSolved, solvedKey]);
+  const finished = idx === total - 1 && allSolved;
+  const firstOpen = stepDone.findIndex((d) => !d);
+  const openCount = stepDone.filter((d) => !d).length;
 
   const go = (i: number) => {
     setIdx(Math.max(0, Math.min(total - 1, i)));
@@ -72,6 +85,12 @@ export function LessonPlayer({ lesson, next }: { lesson: Lesson; next?: { id: st
         </div>
         {finished && (
           <p className="flex items-center gap-2 rounded-md bg-ok-tint px-3 py-2 font-medium text-ok" role="status"><CheckCircle size={20} weight="fill" />Leçon terminée.{next ? ` Suivante : ${next.title}.` : ''}</p>
+        )}
+        {idx === total - 1 && !allSolved && firstOpen >= 0 && (
+          <p className="rounded-md bg-sheet-2 px-3 py-2 text-[15px]" role="status">
+            {openCount === 1 ? 'Il reste une étape à réussir' : `Il reste ${openCount} étapes à réussir`} pour terminer la leçon.{' '}
+            <button type="button" onClick={() => go(firstOpen)} className="font-semibold text-ink underline underline-offset-2">Aller à l&apos;étape {firstOpen + 1}</button>
+          </p>
         )}
       </aside>
     </div>

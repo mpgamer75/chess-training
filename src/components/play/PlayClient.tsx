@@ -17,11 +17,33 @@ import { BotTile } from './BotTile';
 import { SparkLayer } from '@/components/game/SparkLayer';
 import { SectionBand } from '@/components/ui/SectionBand';
 import { eloBand } from '@/components/ui/sections';
-import { useBotGame, type GameConfig, type TimeControl } from './useBotGame';
+import { useBotGame, readOngoing, clearOngoing, type GameConfig, type OngoingGame, type TimeControl } from './useBotGame';
+import { START_FEN } from '@/lib/chess';
+import { Chess } from 'chess.js';
 import { useKeyNav } from '@/components/game/useKeyNav';
 
 const TIMES: (TimeControl | null)[] = [null, { base: 180_000, inc: 2000, label: '3 | 2' }, { base: 300_000, inc: 0, label: '5 min' }, { base: 600_000, inc: 0, label: '10 min' }, { base: 900_000, inc: 10_000, label: '15 | 10' }];
 const PREF = 'ee.play.v2';
+
+/** Préférences de la dernière partie (bot, couleur, cadence), partagées par l'écran de réglage et les raccourcis. */
+function readPrefs(): { botId?: string; color?: 'w' | 'r' | 'b'; time?: number } {
+  try {
+    return JSON.parse(localStorage.getItem(PREF) || '{}');
+  } catch {
+    return {};
+  }
+}
+const pickColor = (c: 'w' | 'r' | 'b' | undefined | null): 'w' | 'b' => (c === 'b' ? 'b' : c === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w');
+/** FEN valide pour commencer une partie, ou null. */
+function validStartFen(fen: string | null): string | null {
+  if (!fen) return null;
+  try {
+    const c = new Chess(fen);
+    return c.isGameOver() ? null : c.fen();
+  } catch {
+    return null;
+  }
+}
 
 function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   return (
@@ -31,23 +53,30 @@ function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   );
 }
 
-function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
+function Setup({ onStart, startFen }: { onStart: (c: GameConfig) => void; startFen: string | null }) {
   const [botId, setBotId] = useState('mathis');
   const [color, setColor] = useState<'w' | 'r' | 'b'>('w');
   const [time, setTime] = useState(0);
+  const [ongoing, setOngoing] = useState<OngoingGame | null>(null);
   useEffect(() => {
-    try {
-      const p = JSON.parse(localStorage.getItem(PREF) || '{}');
-      // Préférences lues après le montage (le serveur ne connaît pas ce navigateur).
-      /* eslint-disable react-hooks/set-state-in-effect */
-      if (p.botId) setBotId(p.botId);
-      if (p.color) setColor(p.color);
-      if (typeof p.time === 'number') setTime(p.time);
-      /* eslint-enable react-hooks/set-state-in-effect */
-    } catch {
-      /* rien */
-    }
+    const p = readPrefs();
+    // Préférences lues après le montage (le serveur ne connaît pas ce navigateur).
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (p.botId) setBotId(p.botId);
+    if (p.color) setColor(p.color);
+    if (typeof p.time === 'number') setTime(p.time);
+    setOngoing(readOngoing());
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+  const resume = () => {
+    if (!ongoing) return;
+    window.scrollTo({ top: 0 });
+    onStart({ bot: findBot(ongoing.botId), color: ongoing.color, time: ongoing.time, startFen: ongoing.startFen, resume: { sans: ongoing.sans, clocks: ongoing.clocks, grades: ongoing.grades } });
+  };
+  const dropOngoing = () => {
+    clearOngoing();
+    setOngoing(null);
+  };
   const bot = findBot(botId);
   const go = () => {
     try {
@@ -55,10 +84,12 @@ function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
     } catch {
       /* rien */
     }
-    const c = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
+    // Depuis une position, la couleur par défaut est le camp au trait.
+    const c = startFen && color === 'w' && new Chess(startFen).turn() === 'b' ? 'b' : pickColor(color);
     window.scrollTo({ top: 0 });
-    onStart({ bot, color: c, time: TIMES[time] });
+    onStart({ bot, color: c, time: TIMES[time], startFen: startFen ?? undefined });
   };
+  const ongoingBot = ongoing ? findBot(ongoing.botId) : null;
   const groups: { title: string; bots: Bot[] }[] = [
     { title: 'Débutants', bots: BOTS.filter((b) => b.elo < 1000) },
     { title: 'Joueurs de club', bots: BOTS.filter((b) => b.elo >= 1000 && b.elo < 2000) },
@@ -67,7 +98,22 @@ function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
   return (
     <div className="mx-auto grid max-w-[1680px] gap-6 px-4 pt-6 pb-28 lg:grid-cols-[1fr_380px] lg:px-8 lg:py-7">
       <div>
-        <SectionBand section="jouer" icon={Horse} title="Jouer contre un bot" lead="Chaque bot a un Elo calibré. Au-dessus de 1320, c'est Stockfish 19 qui limite lui-même sa force ; en dessous, un joueur simulé ancré sur Stockfish 1320." />
+        <SectionBand section="jouer" icon={Horse} title="Jouer contre un bot" lead="Chaque bot a un Elo calibré. Au-dessus de 1320, c'est Stockfish 19 qui limite lui-même sa force ; en dessous, un joueur simulé qui fait des fautes de débutant, ancré sur Stockfish 1320." />
+        {ongoing && ongoingBot && !startFen && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/40 bg-ink-tint px-4 py-3" role="region" aria-label="Partie en cours">
+            <p className="text-[15px]"><span className="font-semibold">Partie en cours contre {ongoingBot.name} ({ongoingBot.elo})</span> <span className="text-muted">· {ongoing.sans.length} demi-coups joués{ongoing.time ? ` · ${ongoing.time.label}` : ''}</span></p>
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={resume}><Play weight="fill" size={16} />Reprendre la partie</Button>
+              <Button onClick={dropOngoing}>Oublier cette partie</Button>
+            </div>
+          </div>
+        )}
+        {startFen && (
+          <div className="mb-5 flex items-center gap-4 rounded-lg border border-rule bg-sheet p-3">
+            <div className="w-28 shrink-0"><Board fen={startFen} label="Position de départ" orientation={new Chess(startFen).turn()} /></div>
+            <p className="text-[15px]"><span className="font-semibold">Partie depuis une position.</span> <span className="text-muted">Choisis un bot : la partie commence ici, {new Chess(startFen).turn() === 'w' ? 'les Blancs' : 'les Noirs'} au trait. Tu joues le camp au trait, sauf si tu choisis l&apos;autre couleur.</span></p>
+          </div>
+        )}
         <div className="grid gap-6">
           {groups.map((g) => (
             <section key={g.title}>
@@ -110,13 +156,16 @@ function Setup({ onStart }: { onStart: (c: GameConfig) => void }) {
 export function PlayClient() {
   const params = useSearchParams();
   const [config, setConfig] = useState<GameConfig | null>(null);
-  // Départ direct depuis l'accueil : /jouer?bot=mathis&color=w
+  const startFen = validStartFen(params.get('fen'));
+  // Départ direct depuis l'accueil : /jouer?bot=mathis (couleur et cadence : celles de la dernière partie, sauf ?color=w|b|r).
   useEffect(() => {
     const id = params.get('bot');
     if (!id || config) return;
-    const c = params.get('color');
+    const p = readPrefs();
+    const c = (params.get('color') as 'w' | 'b' | 'r' | null) ?? p.color;
+    const time = typeof p.time === 'number' ? (TIMES[p.time] ?? null) : null;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setConfig({ bot: findBot(id), color: c === 'b' ? 'b' : c === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w', time: null });
+    setConfig({ bot: findBot(id), color: pickColor(c), time, startFen: startFen ?? undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
   const { settings } = useSettings();
@@ -129,11 +178,34 @@ export function PlayClient() {
 
   const arrows = useMemo(() => (g.hint?.stage === 2 ? [[g.hint.from, g.hint.to, 'g'] as [string, string, 'g']] : []), [g.hint]);
 
+  // Abandon en deux temps, comme sur chess.com : un premier appui demande confirmation pendant 3 secondes.
+  const [confirmResign, setConfirmResign] = useState(false);
+  useEffect(() => {
+    if (!confirmResign) return;
+    const id = setTimeout(() => setConfirmResign(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirmResign]);
+  const onResign = () => {
+    if (confirmResign) {
+      setConfirmResign(false);
+      g.resign();
+    } else setConfirmResign(true);
+  };
+  const downloadPgn = () => {
+    const blob = new Blob([g.pgn()], { type: 'application/x-chess-pgn' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `partie-${new Date().toISOString().slice(0, 10)}.pgn`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const [showBest, setShowBest] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setShowBest(false), [g.coach]);
 
-  if (!config) return <Setup onStart={setConfig} />;
+  if (!config) return <Setup onStart={setConfig} startFen={startFen && startFen !== START_FEN ? startFen : null} />;
   const bot = config.bot;
   const you = { name: 'Toi', kind: 'human' as const };
   const sideBar = (side: 'w' | 'b') => {
@@ -165,7 +237,7 @@ export function PlayClient() {
       <ToolButton label="Indice" onClick={g.askHint} disabled={!!g.result || g.turn !== g.human}><Lightbulb size={20} /></ToolButton>
       <ToolButton label="Reprendre" onClick={g.takeback} disabled={!!g.result || g.sans.length === 0}><ArrowCounterClockwise size={20} /></ToolButton>
       <ToolButton label="Retourner" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={20} /></ToolButton>
-      <ToolButton label="Abandonner" onClick={g.resign} disabled={!!g.result || g.sans.length < 1}><Flag size={20} /></ToolButton>
+      <ToolButton label={confirmResign ? 'Confirmer' : 'Abandonner'} onClick={onResign} disabled={!!g.result || g.sans.length < 1} aria-pressed={confirmResign} className={confirmResign ? '!border-danger !text-danger' : ''}><Flag size={20} weight={confirmResign ? 'fill' : 'regular'} /></ToolButton>
     </div>
   );
   const bestArrow = showBest && coach?.best ? [[coach.best.slice(0, 2), coach.best.slice(2, 4), 'g'] as [string, string, 'g'], [coach.played.slice(0, 2), coach.played.slice(2, 4), 'r'] as [string, string, 'r']] : [];
@@ -220,12 +292,20 @@ export function PlayClient() {
             <Panel className="p-4">
               <p className="text-lg font-bold">{youWon ? 'Victoire' : g.result.result === '1/2-1/2' ? 'Partie nulle' : 'Défaite'}</p>
               <p className="text-muted">{g.result.reason}</p>
-              {g.saveError && <p className="mt-2 text-sm text-danger" role="alert">Partie non enregistrée : {g.saveError}</p>}
+              {g.result.termination === 'pat' && (
+                <Link href="/cours/pat" className="mt-1 inline-block font-semibold text-ink underline underline-offset-2 hover:text-ink-hover">Comprendre le pat et l&apos;éviter</Link>
+              )}
+              {g.saveError && <p className="mt-2 text-sm text-danger" role="alert">Partie non enregistrée : {g.saveError} Réessaie, ou télécharge le PGN pour l&apos;importer plus tard.</p>}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {g.savedId ? (
                   <Link href={`/revue/${g.savedId}?analyse=1`} className="col-span-2 inline-flex h-12 items-center justify-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
                     <ChartLineUp size={20} weight="bold" />Lancer la revue de partie
                   </Link>
+                ) : g.saveError ? (
+                  <>
+                    <Button variant="primary" onClick={g.retrySave}>Réessayer l&apos;enregistrement</Button>
+                    <Button onClick={downloadPgn}>Télécharger le PGN</Button>
+                  </>
                 ) : (
                   <span className="col-span-2 inline-flex h-12 items-center justify-center rounded-md bg-sheet-2 text-muted">Enregistrement…</span>
                 )}
@@ -253,7 +333,12 @@ export function PlayClient() {
             )
           )}
 
-          {g.message && <p className="rounded-md bg-carbon-p/30 px-3 py-2 text-[15px]" role="status">{g.message}</p>}
+          {g.message && (
+            <div className="rounded-md bg-carbon-p/30 px-3 py-2 text-[15px]" role="status">
+              <p>{g.message}</p>
+              {g.engineDown && <Button size="sm" className="mt-2" onClick={g.retryBot}>Relancer le bot</Button>}
+            </div>
+          )}
 
           <Scoresheet minRows={5} className="max-h-[300px] min-h-[180px] flex-1 lg:max-h-none" players={{ white: g.human === 'w' ? 'Toi' : `${bot.name} (${bot.elo})`, black: g.human === 'b' ? 'Toi' : `${bot.name} (${bot.elo})`, meta: `Partie contre un bot · ${config.time ? config.time.label : 'sans pendule'}` }} sans={g.sans} current={g.ply} onSelect={nav} grades={g.grades} result={g.result?.result} blackStarts={g.startFen.split(' ')[1] === 'b'} />
 

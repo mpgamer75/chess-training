@@ -23,7 +23,9 @@ async function play(white: Bot, black: Bot) {
   return 0.5;
 }
 
-const PAIRS: [string, string][] = [['leo', 'hugo'], ['hugo', 'mathis'], ['mathis', 'chloe'], ['chloe', 'antoine'], ['antoine', 'julien']];
+const ALL_PAIRS: [string, string][] = [['leo', 'ines'], ['ines', 'hugo'], ['hugo', 'camille'], ['camille', 'mathis'], ['mathis', 'chloe'], ['chloe', 'antoine'], ['antoine', 'julien']];
+// LADDER_PAIRS=leo-ines,chloe-antoine pour lancer quelques paires seulement (en parallèle, dans plusieurs processus).
+const PAIRS = process.env.LADDER_PAIRS ? ALL_PAIRS.filter(([a, b]) => process.env.LADDER_PAIRS!.split(',').includes(`${a}-${b}`)) : ALL_PAIRS;
 
 describe('échelle des bots', () => {
   for (const [weakId, strongId] of PAIRS) {

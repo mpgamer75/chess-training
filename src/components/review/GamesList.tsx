@@ -5,11 +5,10 @@ import { ClipboardText as ClipboardTextIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Chess } from 'chess.js';
-import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop } from '@phosphor-icons/react';
+import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop, MagnifyingGlass } from '@phosphor-icons/react';
 import { getStore, type GameStore, type GameSummary } from '@/lib/client/store';
+import { dedupKey, pgnToGame, SITE_LABEL, timeClassLabel, type FoundGame, type ImportSite } from '@/lib/importGames';
 import { Button, Panel, Segmented } from '@/components/ui/controls';
-import { cleanPgn, detectOpening, moveToUci } from '@/lib/chess';
 import { botElo, formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
 
 type Filter = 'all' | 'jouer' | 'import';
@@ -21,6 +20,8 @@ export function GamesList() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [importing, setImporting] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [undo, setUndo] = useState<GameSummary | null>(null);
 
   const load = useCallback(async () => {
@@ -55,15 +56,25 @@ export function GamesList() {
   return (
     <div className="mx-auto max-w-[1520px] px-4 py-6 lg:px-8 lg:py-7">
       <SectionBand section="revue" icon={ClipboardTextIcon} title="Mes parties" lead={store ? (store.kind === 'neon' ? 'Enregistrées dans ta base Neon, avec leur analyse.' : "Enregistrées dans ce navigateur (aucune base configurée). Elles ne suivent pas sur un autre appareil.") : 'Chargement…'}>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setFetching((v) => !v)} aria-expanded={fetching}><MagnifyingGlass size={18} />Importer depuis chess.com ou Lichess</Button>
           <Button onClick={() => setImporting((v) => !v)} aria-expanded={importing}><UploadSimple size={18} />Importer un PGN</Button>
         </div>
       </SectionBand>
 
+      {fetching && (
+        <SiteImportPanel
+          known={games}
+          onImported={(n) => { setNotice(n > 1 ? `${n} parties importées. Ouvre-en une pour lancer l'analyse.` : "1 partie importée. Ouvre-la pour lancer l'analyse."); void load(); }}
+          onCancel={() => setFetching(false)}
+        />
+      )}
+      {notice && <p role="status" className="mb-3 rounded-md bg-ok-tint px-3 py-2 text-ok">{notice}</p>}
+
       {importing && <ImportPanel onDone={(id) => router.push(`/revue/${id}?analyse=1`)} onCancel={() => setImporting(false)} />}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Segmented label="Filtrer" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Toutes' }, { value: 'jouer', label: 'Contre les bots' }, { value: 'import', label: 'Importées' }]} />
+        <Segmented label="Filtrer" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Toutes' }, { value: 'jouer', label: 'Contre un bot' }, { value: 'import', label: 'Importées' }]} className="w-full sm:w-auto" />
         {store && (
           <span className="inline-flex items-center gap-1.5 text-sm text-muted">
             {store.kind === 'neon' ? <Database size={16} /> : <Desktop size={16} />}
@@ -138,34 +149,12 @@ function ImportPanel({ onDone, onCancel }: { onDone: (id: string) => void; onCan
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const clean = cleanPgn(pgn);
-    const c = new Chess();
-    try {
-      c.loadPgn(clean);
-    } catch {
-      return setError("Ce PGN est illisible. Copie la partie entière depuis l'export chess.com ou Lichess (en-têtes compris).");
-    }
-    const moves = c.history({ verbose: true });
-    if (!moves.length) return setError('Ce PGN ne contient aucun coup.');
-    const h = c.getHeaders();
-    const start = moves[0].before;
+    const parsed = pgnToGame(pgn, color === 'none' ? null : color);
+    if (!parsed.ok) return setError(parsed.error);
     setBusy(true);
     try {
       const store = await getStore();
-      const id = await store.create({
-        source: 'import',
-        white: (h.White || 'Blancs').slice(0, 60),
-        black: (h.Black || 'Noirs').slice(0, 60),
-        player_color: color === 'none' ? null : color,
-        level: null,
-        result: (['1-0', '0-1', '1/2-1/2'].includes(h.Result) ? h.Result : '*') as '1-0',
-        termination: h.Termination?.slice(0, 30) ?? null,
-        opening: (h.Opening ?? detectOpening(moves.map((m) => m.san)))?.slice(0, 120) ?? null,
-        start_fen: start,
-        pgn: clean.slice(0, 20000),
-        moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
-      });
-      onDone(id);
+      onDone(await store.create(parsed.game));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -192,6 +181,170 @@ function ImportPanel({ onDone, onCancel }: { onDone: (id: string) => void; onCan
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </form>
+    </Panel>
+  );
+}
+
+/* ---------- Import direct depuis chess.com ou Lichess ---------- */
+const LAST_KEY = 'ee.import.last';
+type Found = FoundGame & { key: string | null; dup: boolean };
+
+function readLast(): { site: ImportSite; user: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+    if (v && (v.site === 'chesscom' || v.site === 'lichess') && typeof v.user === 'string') return v;
+  } catch {
+    /* rien */
+  }
+  return { site: 'chesscom', user: '' };
+}
+
+const RESULT_LABEL: Record<string, string> = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½', '*': '*' };
+
+function SiteImportPanel({ known, onImported, onCancel }: { known: GameSummary[] | null; onImported: (n: number) => void; onCancel: () => void }) {
+  const [site, setSite] = useState<ImportSite>('chesscom');
+  const [user, setUser] = useState('');
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const last = readLast();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSite(last.site);
+    setUser(last.user);
+  }, []);
+
+  const knownKeys = useMemo(() => new Set((known ?? []).map(dedupKey)), [known]);
+
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = user.trim();
+    setError(null);
+    setFound(null);
+    if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) return setError('Pseudo invalide : 2 à 30 caractères, lettres, chiffres, _ ou -.');
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({ site, user: name }));
+    } catch {
+      /* rien */
+    }
+    setLoading(true);
+    try {
+      let code = '';
+      try {
+        code = localStorage.getItem('ee.accessCode') || '';
+      } catch {
+        /* rien */
+      }
+      const r = await fetch(`/api/import?site=${site}&user=${encodeURIComponent(name)}&max=20`, { headers: { 'x-access-code': code } });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) throw new Error("Code d'accès requis. Ouvre une partie enregistrée pour le saisir, puis relance la recherche.");
+      if (!r.ok) throw new Error(j.error || `Erreur ${r.status}. Réessaie.`);
+      const list: Found[] = (j.games as FoundGame[]).map((g) => {
+        const p = pgnToGame(g.pgn, g.playerColor);
+        const key = p.ok ? dedupKey({ white: p.game.white, black: p.game.black, result: p.game.result, ply_count: p.game.moves.length }) : null;
+        return { ...g, key, dup: key != null && knownKeys.has(key) };
+      });
+      setFound(list);
+      setPicked(new Set(list.filter((g) => g.key && !g.dup).map((g) => g.id)));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggle = (id: string) => setPicked((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+
+  const importSelected = async () => {
+    if (!found) return;
+    setError(null);
+    setSaving(true);
+    let n = 0;
+    try {
+      const store = await getStore();
+      for (const g of found) {
+        if (!picked.has(g.id) || g.dup) continue;
+        const p = pgnToGame(g.pgn, g.playerColor);
+        if (!p.ok) continue;
+        await store.create(p.game);
+        n++;
+        setFound((l) => l?.map((x) => (x.id === g.id ? { ...x, dup: true } : x)) ?? null);
+      }
+      setPicked(new Set());
+      if (n) onImported(n);
+    } catch (err) {
+      setError(`${(err as Error).message}${n ? ` (${n} partie${n > 1 ? 's' : ''} importée${n > 1 ? 's' : ''} avant l'erreur)` : ''}`);
+      if (n) onImported(n);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectable = found?.filter((g) => g.key && !g.dup) ?? [];
+  const count = selectable.filter((g) => picked.has(g.id)).length;
+
+  return (
+    <Panel className="mb-5 p-4">
+      <form onSubmit={search} className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5">
+          <span className="text-sm font-semibold text-muted">Site</span>
+          <Segmented label="Site" value={site} onChange={setSite} options={[{ value: 'chesscom', label: 'chess.com' }, { value: 'lichess', label: 'Lichess' }]} />
+        </div>
+        <label className="grid min-w-[200px] flex-1 gap-1.5 text-sm font-semibold text-muted">
+          Pseudo
+          <input value={user} onChange={(e) => setUser(e.target.value)} required maxLength={30} autoComplete="off" spellCheck={false} placeholder={site === 'chesscom' ? 'Ton pseudo chess.com' : 'Ton pseudo Lichess'}
+            className="h-11 rounded-md border border-rule-strong bg-paper px-3 text-base font-normal text-text outline-none focus:border-ink" />
+        </label>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onCancel}>Fermer</Button>
+          <Button variant="primary" type="submit" disabled={loading}><MagnifyingGlass size={18} />{loading ? 'Recherche…' : 'Chercher mes parties'}</Button>
+        </div>
+      </form>
+      <p className="mt-2 text-sm text-muted">Les parties publiques les plus récentes. Ta couleur est reconnue grâce au pseudo.</p>
+
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+
+      {loading && <div className="mt-3 grid gap-2" aria-busy="true">{[0, 1, 2].map((k) => <div key={k} className="h-12 animate-pulse rounded-md bg-sheet-2" />)}</div>}
+
+      {found && !loading && (found.length === 0 ? (
+        <p className="mt-4 text-center font-semibold">Aucune partie trouvée.</p>
+      ) : (
+        <div className="mt-4">
+          <ul className="max-h-[420px] overflow-y-auto rounded-md border border-rule">
+            {found.map((g) => {
+              const disabled = !g.key || g.dup;
+              return (
+                <li key={g.id} className="border-b border-rule last:border-0">
+                  <label className={`flex items-center gap-3 px-3 py-2 ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-sheet-2'}`}>
+                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-ink" checked={!disabled && picked.has(g.id)} disabled={disabled} onChange={() => toggle(g.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
+                        <span className={g.playerColor === 'w' ? 'underline decoration-2 underline-offset-2' : ''}>{g.white}</span> contre <span className={g.playerColor === 'b' ? 'underline decoration-2 underline-offset-2' : ''}>{g.black}</span>
+                      </span>
+                      <span className="block truncate text-sm text-muted">
+                        {RESULT_LABEL[g.result]} · {formatDate(g.date)} · {timeClassLabel(g.timeClass) || 'Cadence inconnue'}
+                        {g.dup ? ' · déjà importée' : !g.key ? ' · PGN illisible' : g.playerColor == null ? ' · couleur non reconnue' : ''}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm text-muted">{count} partie{count > 1 ? 's' : ''} sélectionnée{count > 1 ? 's' : ''} sur {SITE_LABEL[found[0].site]}</span>
+            <Button variant="primary" onClick={importSelected} disabled={saving || count === 0}><DownloadSimple size={18} />{saving ? 'Import…' : 'Importer la sélection'}</Button>
+          </div>
+        </div>
+      ))}
     </Panel>
   );
 }

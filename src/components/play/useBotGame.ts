@@ -14,7 +14,45 @@ import { playSound, soundForMove } from '@/lib/sound';
 import { getStore } from '@/lib/client/store';
 
 export interface TimeControl { base: number; inc: number; label: string }
-export interface GameConfig { bot: Bot; color: 'w' | 'b'; time: TimeControl | null; startFen?: string }
+export interface GameConfig {
+  bot: Bot;
+  color: 'w' | 'b';
+  time: TimeControl | null;
+  startFen?: string;
+  /** Reprise d'une partie interrompue (rechargement, changement d'application). */
+  resume?: { sans: string[]; clocks: { w: number; b: number } | null; grades: (Grade | null)[] };
+}
+
+/** Partie en cours, gardée dans ce navigateur après chaque coup pour survivre à un rechargement. */
+export interface OngoingGame {
+  botId: string;
+  color: 'w' | 'b';
+  time: TimeControl | null;
+  startFen: string;
+  sans: string[];
+  clocks: { w: number; b: number } | null;
+  grades: (Grade | null)[];
+  at: string;
+}
+export const ONGOING_KEY = 'ee.ongoing.v1';
+/** Une partie interrompue depuis plus de 7 jours n'est plus proposée. */
+export function readOngoing(): OngoingGame | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(ONGOING_KEY) || 'null') as OngoingGame | null;
+    if (!g || !Array.isArray(g.sans) || !g.sans.length) return null;
+    if (Date.now() - Date.parse(g.at) > 7 * 86_400_000) return null;
+    return g;
+  } catch {
+    return null;
+  }
+}
+export function clearOngoing() {
+  try {
+    localStorage.removeItem(ONGOING_KEY);
+  } catch {
+    /* navigation privée */
+  }
+}
 export interface GameResult { result: '1-0' | '0-1' | '1/2-1/2'; reason: string; termination: string }
 export interface CoachNote { ply: number; grade: Grade; text: string; best: string | null; bestSan: string | null; loss: number; played: string }
 
@@ -66,6 +104,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   const [botSay, setBotSay] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [engineDown, setEngineDown] = useState(false);
   const clocks = useRef<{ w: number; b: number; running: 'w' | 'b' | null; since: number }>({ w: 0, b: 0, running: null, since: 0 });
   const [clockView, setClockView] = useState<{ w: number; b: number; running: 'w' | 'b' | null }>({ w: 0, b: 0, running: null });
   const cfg = useRef(config);
@@ -94,6 +133,30 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     c.running = mover === 'w' ? 'b' : 'w';
     c.since = performance.now();
   }, []);
+
+  /* ---------- Partie en cours, gardée après chaque coup ---------- */
+  const persist = useCallback(() => {
+    const conf = cfg.current;
+    if (!conf || resultRef.current) return;
+    const sans = chess.current.history();
+    if (!sans.length) return clearOngoing();
+    const tc = conf.time;
+    const g: OngoingGame = {
+      botId: conf.bot.id,
+      color: conf.color,
+      time: tc,
+      startFen: startFen.current,
+      sans,
+      clocks: tc ? { w: Math.max(0, clockNow('w')), b: Math.max(0, clockNow('b')) } : null,
+      grades: grades.current.slice(0, sans.length),
+      at: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(ONGOING_KEY, JSON.stringify(g));
+    } catch {
+      /* navigation privée : pas de reprise possible */
+    }
+  }, [clockNow]);
 
   /* ---------- Fin de partie et sauvegarde ---------- */
   const save = useCallback(async (res: GameResult) => {
@@ -126,15 +189,28 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
         moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
       });
       setSavedId(id);
+      setSaveError(null);
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError((e as Error).message || 'Erreur inconnue.');
     }
   }, []);
+
+  /** Nouvel essai d'enregistrement après un échec (réseau, code d'accès). */
+  const retrySave = useCallback(() => {
+    const res = resultRef.current;
+    if (!res) return;
+    setSaveError(null);
+    void save(res);
+  }, [save]);
+
+  /** PGN de la partie, pour la garder même si l'enregistrement échoue. */
+  const pgn = useCallback(() => chess.current.pgn(), []);
 
   const finish = useCallback(
     (res: GameResult) => {
       if (resultRef.current) return;
       resultRef.current = res;
+      clearOngoing();
       clocks.current.running = null;
       setResult(res);
       setPre([]);
@@ -211,9 +287,10 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
       setView(null);
       setHint(null);
       bump();
+      persist();
       return { m, before };
     },
-    [bump, pressClock],
+    [bump, pressClock, persist],
   );
 
   const botTurn = useCallback(async () => {
@@ -228,16 +305,25 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     const sans = c.history();
     const legal = c.moves().length;
     let uci: string | null = null;
-    try {
-      uci = await pickBotMove(getEngine(), fen, sans, conf.bot);
-    } catch {
-      uci = null;
+    // Si le moteur plante (Worker tué par le système), getEngine() en recrée un : on réessaie une fois.
+    for (let attempt = 0; attempt < 2 && !uci; attempt++) {
+      try {
+        uci = await pickBotMove(getEngine(), fen, sans, conf.bot);
+      } catch {
+        uci = null;
+      }
+      if (tk !== token.current) return;
     }
     const wait = thinkTime(conf.bot.elo, legal, Math.random()) - (performance.now() - t0);
     if (wait > 0) await sleep(wait);
     if (tk !== token.current || resultRef.current) return;
     setThinking(false);
-    if (!uci) return;
+    if (!uci) {
+      setEngineDown(true);
+      setMessage('Le moteur ne répond pas. Clique sur « Relancer le bot » ou recharge la page : ta partie est gardée.');
+      return;
+    }
+    setEngineDown(false);
     const res = applyMove(uciToMove(uci));
     if (!res) return;
     if (res.m.captured && Math.random() < 0.35) setBotSay(pick(SAY.capture));
@@ -290,6 +376,10 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     chess.current = new Chess(conf.startFen ?? START_FEN);
     startFen.current = chess.current.fen();
     grades.current = [];
+    if (conf.resume) {
+      for (const san of conf.resume.sans) if (!tryMove(chess.current, san)) break;
+      grades.current = conf.resume.grades.slice(0, chess.current.history().length);
+    }
     resultRef.current = null;
     setResult(null);
     setCoach(null);
@@ -301,10 +391,15 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     setView(null);
     setPre([]);
     setThinking(false);
-    setBotSay(pick(SAY.hello));
+    setEngineDown(false);
+    setBotSay(conf.resume ? 'On reprend là où on en était.' : pick(SAY.hello));
     const tc = conf.time;
-    clocks.current = { w: tc?.base ?? 0, b: tc?.base ?? 0, running: tc ? 'w' : null, since: performance.now() };
-    setClockView({ w: tc?.base ?? 0, b: tc?.base ?? 0, running: tc ? 'w' : null });
+    const rc = conf.resume?.clocks;
+    // La pendule part au premier coup des Blancs ; une partie reprise repart du camp au trait.
+    const running = tc ? (conf.resume ? chess.current.turn() : 'w') : null;
+    clocks.current = { w: rc?.w ?? tc?.base ?? 0, b: rc?.b ?? tc?.base ?? 0, running, since: performance.now() };
+    setClockView({ w: clocks.current.w, b: clocks.current.b, running });
+    if (!conf.resume) clearOngoing();
     getEngine().newGame();
     getEngine().cancelAll();
     bump();
@@ -319,6 +414,19 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     };
     // Une nouvelle configuration démarre une nouvelle partie.
   }, [config, start]);
+
+  // Avant de quitter la page ou de passer à une autre application, on garde les pendules à jour.
+  useEffect(() => {
+    if (!config) return;
+    const onHide = () => persist();
+    const onVis = () => document.visibilityState === 'hidden' && persist();
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [config, persist]);
 
   // Tic des pendules.
   useEffect(() => {
@@ -363,8 +471,9 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     setHint(null);
     setView(null);
     bump();
+    persist();
     if (c.turn() !== conf.color) void botTurn();
-  }, [bump, botTurn]);
+  }, [bump, botTurn, persist]);
 
   const resign = useCallback(() => {
     if (!cfg.current || resultRef.current) return;
@@ -436,7 +545,19 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     askHint,
     takeback,
     resign,
-    restart: start,
+    restart: () => {
+      const conf = cfg.current;
+      if (conf?.resume) cfg.current = { ...conf, resume: undefined };
+      start();
+    },
+    retrySave,
+    pgn,
+    engineDown,
+    retryBot: () => {
+      setMessage(null);
+      setEngineDown(false);
+      void botTurn();
+    },
     message,
     botSay,
     savedId,

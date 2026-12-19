@@ -1,6 +1,6 @@
 import type { Lesson } from './types';
 
-// Cours : 23 leçons rangées comme un parcours, des règles aux finales de tours.
+// Cours : 24 leçons rangées comme un parcours, des règles aux finales de tours.
 // Chaque exercice (étape `puzzle`) est vérifié par tests/unit/puzzles.engine.test.ts :
 // le premier coup est le seul qui gagne (ou un mat forcé) et les réponses sont la meilleure défense.
 // Les positions de concept (développer, roquer) sont des quiz, pas des exercices.
@@ -450,6 +450,157 @@ export const LESSONS: Lesson[] = [
           'Place la dame à un saut de cavalier du roi noir pour réduire sa zone.',
           'Quand le roi noir est sur un bord, amène ton roi.',
           'Avant chaque coup de dame, compte les cases qui restent au roi noir : zéro sans échec, c\'est pat.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pat',
+    title: 'Le pat : le reconnaître, l\'éviter, s\'en servir',
+    unit: 'Finales',
+    level: 'Débutant',
+    minutes: 12,
+    summary: 'Savoir ce qu\'est le pat, ne plus jamais laisser filer une partie gagnée, et s\'en servir pour sauver une partie perdue.',
+    steps: [
+      {
+        kind: 'text',
+        title: 'Ce qu\'est le pat',
+        body: [
+          'Il y a **pat** quand le camp qui doit jouer n\'est **pas en échec** et n\'a **aucun coup légal**. La partie s\'arrête aussitôt : elle est **nulle**, chacun marque un demi-point.',
+          'Ici, les Noirs doivent jouer. Le roi h8 n\'est pas attaqué, mais g8 est tenue par le pion h7, g7 par le roi g6, et le pion h7 est protégé. Aucun coup possible : pat.',
+          'Tous les coups comptent, pas seulement ceux du roi. Si l\'adversaire a encore un pion qui peut avancer ou une pièce qui peut bouger, il n\'y a pas pat.',
+        ],
+        fen: '7k/7P/6K1/8/8/8/8/8 b - - 0 1',
+        marks: ['g8', 'g7'],
+      },
+      {
+        kind: 'text',
+        title: 'Pourquoi c\'est un piège',
+        body: [
+          'Le pat arrive presque toujours au camp qui **gagne**. Avec beaucoup de matériel, tu contrôles tant de cases que le roi adverse finit par ne plus en avoir aucune, sans être en échec.',
+          'Trois situations reviennent sans cesse : la **dame trop près du roi** réfugié dans un coin, le **pion sur la 7e rangée** avec le roi adverse juste devant, et la **prise du dernier pion** adverse qui pouvait encore bouger.',
+          'Une partie gagnée qui finit en pat, c\'est un point entier qui devient un demi-point. C\'est une erreur classique de débutant, et elle arrive aussi aux joueurs confirmés pressés par la pendule.',
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'La routine anti-pat',
+        body: [
+          'Dès que tu as une grosse avance, pose-toi ces questions **avant chaque coup** :',
+          '**1. Mon coup donne-t-il échec ?** Si oui, il ne peut pas faire pat (il fait mat ou l\'adversaire doit parer).',
+          '**2. Sinon, que pourra jouer l\'adversaire ?** Compte les cases libres de son roi, puis ses pions et ses pièces qui peuvent encore bouger.',
+          '**3. S\'il ne lui reste aucun coup, joue autre chose.** Laisse-lui une case tant que tu n\'as pas le mat, et rapproche ton roi.',
+          'Le « saut de cavalier » de la leçon dame et roi resserre bien le roi au centre. **Dans le coin, il fait souvent pat** : vérifie toujours.',
+        ],
+      },
+      {
+        kind: 'quiz',
+        title: 'La dame dans le coin',
+        question: 'Les Blancs jouent et vont gagner. Lequel de ces coups fait pat ?',
+        fen: '7k/8/4Q3/5K2/8/8/8/8 w - - 0 1',
+        options: [
+          {
+            text: 'Dg6',
+            correct: true,
+            why: 'Après Dg6, le roi h8 n\'est pas en échec, mais la dame tient g8, g7 et h7. Les Noirs n\'ont aucun coup : pat. Df7, à un saut de cavalier de h8, fait pat aussi.',
+          },
+          {
+            text: 'De7',
+            correct: false,
+            why: 'De7 laisse la case g8 au roi noir. Après Rg8, les Blancs amènent leur roi en f6 et matent en g7.',
+          },
+          {
+            text: 'Rf6',
+            correct: false,
+            why: 'Rf6 laisse la case h7 au roi noir. Le roi blanc approche, c\'est la bonne méthode.',
+          },
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'Le pion sur la 7e rangée',
+        body: [
+          'Les Noirs doivent jouer. Le roi e8 n\'est pas en échec, mais d8 et f8 sont prises par le pion e7, d7 et f7 par le roi e6. Pat.',
+          'Ici, le roi blanc est resté **derrière** son pion. Pour gagner, il doit l\'escorter **par le côté** (en d7 ou f7) jusqu\'à la promotion : c\'est le travail de l\'opposition, vu dans la leçon roi et pion.',
+          'Avec un **pion de la colonne a ou h**, le pat est encore plus fréquent : le roi adverse réfugié dans le coin suffit souvent à annuler.',
+        ],
+        fen: '4k3/4P3/4K3/8/8/8/8/8 b - - 0 1',
+        marks: ['d8', 'f8', 'd7', 'f7'],
+      },
+      {
+        kind: 'quiz',
+        title: 'Le dernier pion',
+        question: 'Les Blancs ont une tour d\'avance. Le roi noir n\'a déjà plus de case. Lequel de ces coups est une erreur ?',
+        fen: '7k/5K2/6P1/p7/8/8/8/R7 w - - 0 1',
+        options: [
+          {
+            text: 'Txa5',
+            correct: true,
+            why: 'Le pion a5 était le seul coup qui restait aux Noirs. Une fois pris, le roi h8 n\'a aucun coup et n\'est pas en échec : pat. Ta4, qui bloque le pion, fait pat aussi.',
+          },
+          {
+            text: 'Th1',
+            correct: false,
+            why: 'Th1 est mat : la tour donne échec sur la colonne h, le roi f7 tient g8 et g7, le pion g6 tient h7.',
+          },
+          {
+            text: 'Tb1',
+            correct: false,
+            why: 'Tb1 laisse le pion avancer. Après a4, Tb8 est mat. Plus lent que Th1, mais sans risque.',
+          },
+        ],
+      },
+      {
+        kind: 'puzzle',
+        title: 'Mate au lieu de prendre',
+        fen: '7k/5K2/6P1/p7/8/8/8/R7 w - - 0 1',
+        goal: 'Mate en un coup.',
+        solution: ['Rh1#'],
+        hints: ['Ne prends pas le pion : il donne un coup aux Noirs.', 'La colonne h est ouverte jusqu\'au roi noir.'],
+        explain: 'Th1# : la tour donne échec, le roi f7 couvre g8 et g7, le pion g6 couvre h7. Le pion a5 n\'a servi à rien aux Noirs, sauf à éviter le pat.',
+      },
+      {
+        kind: 'practice',
+        title: 'Mate sans faire pat',
+        fen: '7k/8/4Q3/5K2/8/8/8/8 w - - 0 1',
+        goal: 'Mate le roi noir en cinq coups au plus.',
+        win: 'mate',
+        maxMoves: 5,
+        tips: [
+          'Laisse toujours au moins une case au roi noir tant que tu ne donnes pas échec.',
+          'Rapproche ton roi : la dame ne mate pas seule.',
+          'Le mat classique ici : la dame en g7 protégée par le roi f6, ou sur la 8e rangée avec le roi en g6.',
+        ],
+      },
+      {
+        kind: 'text',
+        title: 'Le pat pour sauver une partie perdue',
+        body: [
+          'Le pat est aussi une **arme de défense**. Quand tu es perdu, regarde ton roi : s\'il n\'a plus aucun coup, il te suffit de te débarrasser de tes dernières pièces pour obtenir la nulle.',
+          'La tour qui donne échec sans arrêt, en s\'offrant à chaque coup, s\'appelle la **tour folle**. Si l\'adversaire la prend, c\'est pat. S\'il l\'évite, elle continue à donner échec.',
+          'Ici, les Noirs ont une tour contre une dame et perdraient normalement. Mais leur roi h8 n\'a plus de case : la tour doit s\'offrir.',
+        ],
+        fen: '7k/5Q2/8/8/8/8/6r1/7K b - - 0 1',
+        marks: ['g8', 'g7', 'h7'],
+      },
+      {
+        kind: 'puzzle',
+        title: 'La tour folle',
+        fen: '7k/5Q2/8/8/8/8/6r1/7K b - - 0 1',
+        goal: 'Tu as une tour contre une dame. Sauve la partie.',
+        solution: ['Rg1+'],
+        accept: ['Rh2+'],
+        hints: ['Ton roi n\'a plus aucun coup. Que se passe-t-il si ta tour disparaît ?', 'Donne échec en offrant la tour au roi blanc.'],
+        explain: 'Tg1+ : si Rxg1, les Noirs n\'ont plus aucun coup sans être en échec, c\'est pat. Si le roi blanc s\'écarte en h2, la tour continue : Tg2+, puis encore, jusqu\'à la prise ou la répétition. Th2+ marche de la même façon. Tout autre coup de tour perd.',
+      },
+      {
+        kind: 'text',
+        title: 'À retenir',
+        body: [
+          'Pat : pas en échec, aucun coup légal, partie nulle.',
+          'Quand tu gagnes : avant chaque coup qui ne donne pas échec, vérifie qu\'il reste un coup à l\'adversaire. Laisse une case à son roi et approche le tien.',
+          'Méfie-toi de la dame près du roi dans un coin, du pion en 7e avec le roi devant, et de la prise du dernier pion mobile.',
+          'Quand tu perds : si ton roi n\'a plus de coup, cherche à donner tes dernières pièces. Le pat sauve la partie.',
         ],
       },
     ],

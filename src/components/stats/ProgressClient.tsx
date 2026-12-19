@@ -1,25 +1,21 @@
 'use client';
 // Progrès : chiffres clés, précision dans le temps, grille contre les bots, notes de tes coups,
-// ouvertures, et tes propres erreurs rejouées en exercices.
+// ouvertures, et un lien vers tes propres erreurs rejouées en exercices.
 import CountUp from '@/components/reactbits/CountUp';
 import { SectionBand } from '@/components/ui/SectionBand';
 import { ChartBar as ChartBarIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Chess } from 'chess.js';
-import { ArrowRight, CheckCircle, XCircle } from '@phosphor-icons/react';
-import { getStore, type GameRecord, type GameSummary } from '@/lib/client/store';
+import { ArrowRight } from '@phosphor-icons/react';
+import { getStore, type GameSummary } from '@/lib/client/store';
 import { accuracySeries, botTable, myGrades, openingTable, summary } from '@/lib/stats';
-import { BAD_GRADES, GRADES, GRADE_ORDER } from '@/lib/review';
+import { GRADES, GRADE_ORDER } from '@/lib/review';
 import { formatDate, OUTCOME_LABEL } from '@/lib/gameFacts';
 import { useProgress } from '@/lib/client/progress';
 import { LESSONS } from '@/content/lessons';
 import { BOTS } from '@/lib/bots';
 import { OPENINGS } from '@/content/openings';
-import { Board, type BoardMove } from '@/components/board/Board';
-import { Button, Panel } from '@/components/ui/controls';
-import { fr, moveToUci, tryMove } from '@/lib/chess';
-import { playSound, soundForMove } from '@/lib/sound';
+import { Panel } from '@/components/ui/controls';
 
 export function ProgressClient() {
   const [games, setGames] = useState<GameSummary[] | null>(null);
@@ -137,7 +133,13 @@ export function ProgressClient() {
             ) : <p className="px-4 pb-4 text-muted">Aucune ouverture reconnue pour l&apos;instant.</p>}
           </Panel>
 
-          <MistakesTrainer games={games} />
+          <Panel className="flex flex-wrap items-center justify-between gap-3 p-4 lg:col-span-2">
+            <div>
+              <h2 className="font-semibold">Tes erreurs en exercices</h2>
+              <p className="text-sm text-muted">Les positions ratées dans tes parties analysées reviennent en répétition espacée, dans les exercices.</p>
+            </div>
+            <Link href="/exercices?mode=erreurs" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-rule-strong px-4 font-semibold hover:border-ink">Revoir mes erreurs<ArrowRight size={16} /></Link>
+          </Panel>
         </div>
       )}
     </div>
@@ -259,80 +261,5 @@ function GradeBars({ total, games }: { total: Partial<Record<string, number>>; g
         </li>
       ))}
     </ul>
-  );
-}
-
-/* ---------- Tes erreurs en exercices ---------- */
-interface Mistake { gameId: string; fen: string; played: string; best: string; bestSan: string; k: string; date: string; opp: string }
-
-function MistakesTrainer({ games }: { games: GameSummary[] }) {
-  const [items, setItems] = useState<Mistake[] | null>(null);
-  const [i, setI] = useState(0);
-  const [state, setState] = useState<'play' | 'ok' | 'ko'>('play');
-  const [fen, setFen] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      const store = await getStore();
-      const recent = games.filter((g) => g.analyzed && g.player_color).slice(0, 15);
-      const out: Mistake[] = [];
-      for (const s of recent) {
-        const g: GameRecord | null = await store.get(s.id).catch(() => null);
-        if (!g?.analysis) continue;
-        const c = new Chess(g.start_fen);
-        g.moves.forEach((m, idx) => {
-          const before = c.fen();
-          const mine = c.turn() === g.player_color;
-          tryMove(c, m.san);
-          const p = g.analysis!.plies[idx];
-          if (mine && p && BAD_GRADES.includes(p.k) && p.best && p.bestSan && p.k !== 'inac') out.push({ gameId: g.id, fen: before, played: m.san, best: p.best, bestSan: p.bestSan, k: p.k, date: g.created_at, opp: g.player_color === 'w' ? g.black : g.white });
-        });
-      }
-      if (live) setItems(out);
-    })();
-    return () => { live = false; };
-  }, [games]);
-  const cur = items?.[i];
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFen(cur?.fen ?? null);
-    setState('play');
-  }, [cur]);
-  const onMove = (bm: BoardMove) => {
-    if (!cur || !fen || state === 'ok') return;
-    const c = new Chess(fen);
-    const m = tryMove(c, bm);
-    if (!m) return;
-    if (moveToUci(m) === cur.best || c.isCheckmate()) {
-      soundForMove(m);
-      setFen(c.fen());
-      setState('ok');
-      playSound('success');
-    } else {
-      playSound('error');
-      setState('ko');
-    }
-  };
-  return (
-    <Panel className="p-4 lg:col-span-2">
-      <h2 className="font-semibold">Tes erreurs en exercices</h2>
-      <p className="mb-3 text-sm text-muted">Les positions où tu as fait une erreur, une gaffe ou manqué une occasion, tirées de tes 15 dernières parties analysées. Trouve le coup que tu aurais dû jouer.</p>
-      {items === null ? <div className="h-24 animate-pulse rounded-md bg-sheet-2" /> : !items.length ? <p className="text-muted">Aucune erreur trouvée dans tes parties analysées. Analyse plus de parties pour alimenter cette série.</p> : cur && fen && (
-        <div className="grid gap-4 md:grid-cols-[minmax(0,360px)_1fr]">
-          <Board fen={fen} orientation={new Chess(cur.fen).turn()} movable={state !== 'ok' ? new Chess(fen).turn() : null} onMove={onMove} label="Exercice tiré de ta partie" />
-          <div className="grid content-start gap-3">
-            <p className="text-sm text-muted">Exercice {i + 1} sur {items.length} · contre {cur.opp} · {formatDate(cur.date)}</p>
-            <p className="text-[15.5px]">Dans cette partie tu as joué <strong>{fr(cur.played)}</strong> ({GRADES[cur.k as keyof typeof GRADES].name.toLowerCase()}). Trouve mieux.</p>
-            {state === 'ok' && <p role="status" className="flex items-center gap-2 rounded-md bg-ok-tint px-3 py-2 font-medium text-ok"><CheckCircle size={18} weight="fill" />Oui : {fr(cur.bestSan)} était le bon coup.</p>}
-            {state === 'ko' && <p role="alert" className="flex items-center gap-2 rounded-md bg-danger-tint px-3 py-2 text-danger"><XCircle size={18} weight="fill" />Pas celui-là. Cherche les prises, les échecs et les menaces.</p>}
-            <div className="flex flex-wrap gap-2">
-              {state !== 'ok' && <Button size="sm" variant="ghost" onClick={() => { setState('ok'); setFen(cur.fen); }}>Voir la réponse : {fr(cur.bestSan)}</Button>}
-              <Button size="sm" variant={state === 'ok' ? 'primary' : 'secondary'} onClick={() => setI((n) => (n + 1) % items.length)}>Suivant<ArrowRight size={16} /></Button>
-              <Link href={`/revue/${cur.gameId}`} className="inline-flex h-9 items-center rounded-md px-3 text-sm font-semibold text-muted hover:bg-sheet-2">Ouvrir la partie</Link>
-            </div>
-          </div>
-        </div>
-      )}
-    </Panel>
   );
 }

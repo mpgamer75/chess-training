@@ -1,28 +1,19 @@
 // Calibration du joueur simulé contre l'ancre Stockfish UCI_Elo 1320 (temps réel de partie : 700 ms).
-// PARAMS='{"depth":4,"multipv":5,"temperature":70,"random":0.04}' ANCHOR_GAMES=10 npm run test:ladder -- anchor
+// SIM_ELO=1200 ANCHOR_GAMES=10 npm run test:ladder -- anchor   (ou PARAMS='{"depth":4,...}' pour essayer d'autres réglages)
 import { it, afterAll } from 'vitest';
 import { appendFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
-import { softmaxPick, type WeakParams } from '@/lib/bots';
-import { moveToUci, tryMove, uciToMove } from '@/lib/chess';
+import { weakMove, weakParams, type WeakParams } from '@/lib/bots';
+import { tryMove, uciToMove } from '@/lib/chess';
 import { nodeEngine } from '../unit/nodeEngine';
 
-const P: WeakParams = JSON.parse(process.env.PARAMS ?? '{"depth":7,"multipv":4,"temperature":40,"random":0.02}');
+const P: WeakParams = process.env.PARAMS ? JSON.parse(process.env.PARAMS) : weakParams(Number(process.env.SIM_ELO ?? 1320));
 const N = Number(process.env.ANCHOR_GAMES ?? 10);
 const ANCHOR = Number(process.env.ANCHOR_ELO ?? 1320);
 const engine = nodeEngine();
 afterAll(() => engine.terminate());
 
-async function simMove(c: Chess) {
-  const legal = c.moves({ verbose: true });
-  if (Math.random() < P.random) {
-    const caps = legal.filter((m) => m.captured);
-    const pool = caps.length && Math.random() < 0.5 ? caps : legal;
-    return moveToUci(pool[Math.floor(Math.random() * pool.length)]);
-  }
-  const r = await engine.search(c.fen(), { depth: P.depth, multipv: Math.min(P.multipv, legal.length), skill: 20 });
-  return softmaxPick(r.lines, P.temperature, Math.random()) ?? r.best;
-}
+const simMove = (c: Chess) => weakMove(engine, c.fen(), P);
 
 it(`simulé ${JSON.stringify(P)} contre Stockfish ${ANCHOR}`, async () => {
   let pts = 0;

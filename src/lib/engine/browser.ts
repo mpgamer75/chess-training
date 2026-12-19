@@ -16,17 +16,25 @@ function workerTransport(): UciTransport {
       w.onmessage = (e: MessageEvent) => cb(typeof e.data === 'string' ? e.data : String(e.data));
     },
     terminate: () => w.terminate(),
+    onError: (cb) => {
+      w.onerror = (e) => {
+        e.preventDefault();
+        cb('Le moteur n\'a pas pu démarrer.');
+      };
+      w.onmessageerror = () => cb('Le moteur ne répond pas.');
+    },
   };
 }
 
 /** Moteur qui joue les coups des bots et du coach. */
 export function getEngine(): Engine {
-  if (!shared) shared = new Engine(workerTransport());
+  // Un moteur planté (Worker tué par le système, fichier introuvable) est remplacé au prochain appel.
+  if (!shared || shared.dead) shared = new Engine(workerTransport());
   return shared;
 }
 
 /** Deuxième moteur, réservé à l'analyse longue (revue, barre d'évaluation), pour ne pas retarder les bots. */
 export function getAnalysisEngine(): Engine {
-  if (!analysisEngine) analysisEngine = new Engine(workerTransport());
+  if (!analysisEngine || analysisEngine.dead) analysisEngine = new Engine(workerTransport());
   return analysisEngine;
 }

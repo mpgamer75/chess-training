@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { botTable, summary, myGrades, openingTable, accuracySeries } from '@/lib/stats';
-import { softmaxPick, weakParams, bookMove, BOTS, thinkTime } from '@/lib/bots';
+import { softmaxPick, weakParams, bookMove, BOTS, thinkTime, humanMove } from '@/lib/bots';
 import type { GameSummary } from '@/lib/client/store';
 
 const g = (o: Partial<GameSummary>): GameSummary => ({
@@ -44,8 +44,9 @@ describe('statistiques', () => {
 describe('bots', () => {
   it('paramètres du joueur simulé : plus fort quand l\'Elo monte', () => {
     const a = weakParams(250), b = weakParams(800), c = weakParams(1300);
-    expect(a.random).toBeGreaterThan(b.random);
-    expect(b.random).toBeGreaterThan(c.random);
+    expect(a.mistake).toBeGreaterThan(b.mistake);
+    expect(b.mistake).toBeGreaterThan(c.mistake);
+    expect(a.care).toBeLessThan(c.care);
     expect(a.temperature).toBeGreaterThan(c.temperature);
     expect(a.depth).toBeLessThan(c.depth);
   });
@@ -57,6 +58,28 @@ describe('bots', () => {
     let low = 0;
     for (let i = 0; i < 100; i++) if (softmaxPick(lines, 400, i / 100) === 'e2e4') low++;
     expect(low).toBeLessThan(best);
+  });
+  it('faute humaine : prend la pièce offerte, voit le mat en un, ne joue pas au hasard', () => {
+    const rng = () => 0.5;
+    // La dame noire en d4 est offerte au cavalier f3.
+    expect(humanMove('rnb1kbnr/pppp1ppp/8/4p3/3q4/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 3', { noise: 50, care: 0 }, rng)).toBe('f3d4');
+    // Mat du couloir en un.
+    expect(humanMove('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', { noise: 160, care: 0 }, rng)).toBe('a1a8');
+    // Sans prise ni échec, il développe une pièce ou occupe le centre au lieu d'un coup de bord.
+    const first = humanMove('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { noise: 0, care: 0 }, rng);
+    expect(['e2e4', 'd2d4', 'g1f3', 'b1c3']).toContain(first);
+  });
+  it('faute humaine attentive : ne pose pas sa dame en prise', () => {
+    // Dxd7+ ? La dame serait prise par le fou c8 (ou le roi). Un joueur attentif ne la joue pas.
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/3Q4/PPPPPPPP/RNB1KBNR w KQkq - 0 1';
+    let careless = 0, careful = 0;
+    for (let i = 0; i < 50; i++) {
+      const r = () => ((i * 37) % 100) / 100;
+      if (humanMove(fen, { noise: 40, care: 0 }, r) === 'd3d7') careless++;
+      if (humanMove(fen, { noise: 40, care: 1 }, r) === 'd3d7') careful++;
+    }
+    expect(careful).toBeLessThanOrEqual(careless);
+    expect(careful).toBe(0);
   });
   it('livre d\'ouverture', () => {
     const chloe = BOTS.find((b) => b.id === 'chloe')!;

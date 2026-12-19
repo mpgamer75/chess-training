@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Chess } from 'chess.js';
-import { ArrowsClockwise, ChartLineUp, MagnifyingGlassPlus, Target, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, ChartLineUp, MagnifyingGlassPlus, Robot, Target, X } from '@phosphor-icons/react';
 import { Board, type BoardMove } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
 import { Scoresheet } from '@/components/game/Scoresheet';
@@ -161,7 +161,12 @@ export function ReviewClient({ id }: { id: string }) {
           label="Revue de la partie"
         />
       }
-      below={<div className="lg:hidden"><NavButtons ply={ply} total={sans.length} onNav={nav} /></div>}
+      below={
+        <div className="flex gap-2 lg:hidden">
+          <NavButtons ply={ply} total={sans.length} onNav={nav} />
+          <button type="button" onClick={() => setFlipped((f) => !f)} aria-label="Retourner l'échiquier" className="grid h-11 w-12 shrink-0 place-items-center rounded-md border border-rule bg-sheet text-muted hover:border-ink hover:text-ink"><ArrowsClockwise size={18} /></button>
+        </div>
+      }
       panel={
         <>
           {!analysis ? (
@@ -232,6 +237,9 @@ export function ReviewClient({ id }: { id: string }) {
                         }}>Voir la meilleure ligne</Button>
                       )}
                       <Link href={`/analyse?fen=${encodeURIComponent(fens[ply])}`} className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-muted hover:bg-sheet-2 hover:text-text"><MagnifyingGlassPlus size={16} />Analyser ici</Link>
+                      {!new Chess(fens[ply]).isGameOver() && (
+                        <Link href={`/jouer?fen=${encodeURIComponent(fens[ply])}`} className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-muted hover:bg-sheet-2 hover:text-text"><Robot size={16} />Rejouer d&apos;ici contre un bot</Link>
+                      )}
                     </div>
                   )}
                   {line && (

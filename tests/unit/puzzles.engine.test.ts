@@ -1,7 +1,7 @@
 // Vérifie chaque exercice avec Stockfish 19 :
 // - chaque coup du joueur est le meilleur coup (ou aussi bon : même mat, ou à 0,3 pion près) ;
 // - le premier coup est le seul gagnant : la 2e meilleure option perd au moins 10 points de chances de gain ;
-// - chaque réponse de l'adversaire est sa meilleure défense (à 0,5 pion près, ou un mat aussi long).
+// - chaque réponse de l'adversaire est sa meilleure défense (à 0,5 pion ou 2 points de chances de gain près, ou un mat aussi long).
 // Un mat final peut avoir plusieurs solutions : l'application accepte tout coup qui mate.
 import { describe, expect, it, afterAll } from 'vitest';
 import { Chess } from 'chess.js';
@@ -23,6 +23,8 @@ describe('exercices vérifiés par Stockfish 19', () => {
   const e = nodeEngine();
   afterAll(() => e.terminate());
   it.each(puzzles.map((p) => [p.id, p] as const))('%s', async (_, p) => {
+    // Table de hachage vidée : chaque exercice est jugé seul, quel que soit l'ordre des tests.
+    e.newGame();
     const c = new Chess(resolveFen(p.fen));
     const me = c.turn();
     const pov = (v: number) => (me === 'w' ? v : -v);
@@ -51,8 +53,9 @@ describe('exercices vérifiés par Stockfish 19', () => {
         }
       } else {
         // Réponse adverse : sa meilleure défense. Les valeurs sont du point de vue du joueur : plus bas = mieux pour l'adversaire.
-        const ok = uci === best.pv[0] || Math.abs(bestV - playedV) <= 50 || (best.mate != null && after.lines[0]?.mate != null);
-        expect(ok, `${p.id} réponse ${p.solution[i]} : la meilleure défense était ${best.pv[0]}`).toBe(true);
+        // À 0,5 pion près, ou à moins de 2 points de chances de gain (une position déjà décidée : +5,9 ou +6,5 revient au même).
+        const ok = uci === best.pv[0] || Math.abs(bestV - playedV) <= 50 || Math.abs(winp(bestV) - winp(playedV)) < 2 || (best.mate != null && after.lines[0]?.mate != null);
+        expect(ok, `${p.id} réponse ${p.solution[i]} : la meilleure défense était ${best.pv[0]} (${bestV} contre ${playedV})`).toBe(true);
       }
     }
   });

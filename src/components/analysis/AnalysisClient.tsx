@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Chess } from 'chess.js';
-import { ArrowsClockwise, ArrowCounterClockwise, Copy, FolderOpen, Pause, Play, Check } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowCounterClockwise, Copy, FolderOpen, Pause, Play, Check, Robot } from '@phosphor-icons/react';
+import Link from 'next/link';
 import { Board, type BoardMove } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
 import { EvalBar } from '@/components/game/EvalBar';
@@ -24,6 +25,7 @@ export function AnalysisClient() {
   const [moves, setMoves] = useState<string[]>([]);
   const [ply, setPly] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [engineError, setEngineError] = useState(false);
   const [running, setRunning] = useState(true);
   const [lines, setLines] = useState<EngineLine[]>([]);
   const [depth, setDepth] = useState(0);
@@ -73,6 +75,7 @@ export function AnalysisClient() {
     let live = true;
     setLines([]);
     setDepth(0);
+    setEngineError(false);
     const eng = getAnalysisEngine();
     eng.search(liveFen, {
       depth: 30,
@@ -83,6 +86,8 @@ export function AnalysisClient() {
         setLines(ls);
         setDepth(d);
       },
+    }).catch(() => {
+      if (live) setEngineError(true);
     });
     return () => {
       live = false;
@@ -185,6 +190,7 @@ export function AnalysisClient() {
               </div>
               <Button size="sm" onClick={() => setRunning((r) => !r)} aria-pressed={!running}>{running ? <><Pause size={16} />Pause</> : <><Play size={16} />Reprendre</>}</Button>
             </div>
+            {engineError && <p className="mt-2 text-sm text-danger" role="alert">Le moteur ne répond pas. Clique sur Pause puis Reprendre, ou recharge la page.</p>}
             <ol className="mt-3 grid gap-1">
               {lines.map((l, i) => {
                 const sans = pvSans(liveFen, l.pv, 10);
@@ -228,6 +234,9 @@ export function AnalysisClient() {
               <Button size="sm" variant="primary" onClick={load}><FolderOpen size={16} />Charger</Button>
               <Button size="sm" onClick={() => { setStartFen(START_FEN); setMoves([]); setPly(0); setPreview(null); }}><ArrowCounterClockwise size={16} />Position de départ</Button>
               <Button size="sm" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={16} />Retourner</Button>
+              {terminalEval(new Chess(liveFen)) === null && (
+                <Link href={`/jouer?fen=${encodeURIComponent(liveFen)}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule-strong bg-sheet px-3 text-sm font-semibold hover:border-ink"><Robot size={16} />Jouer d&apos;ici contre un bot</Link>
+              )}
               <Button size="sm" variant="ghost" onClick={() => copy('fen')}>{copied === 'fen' ? <Check size={16} /> : <Copy size={16} />}FEN</Button>
               <Button size="sm" variant="ghost" onClick={() => copy('pgn')}>{copied === 'pgn' ? <Check size={16} /> : <Copy size={16} />}PGN</Button>
             </div>
