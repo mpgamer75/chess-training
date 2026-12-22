@@ -4,8 +4,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { getAnalysisEngine, getEngine } from '@/lib/engine/browser';
-import { pickBotMove, thinkTime, type Bot } from '@/lib/bots';
-import { detectOpening, fr, lineToWhite, material, moveToUci, START_FEN, tryMove, uciToMove, uciToSan, winp, MATE_SCORE, terminalEval } from '@/lib/chess';
+import { acceptsDraw, pickBotMove, thinkTime, type Bot } from '@/lib/bots';
+import { loadBook, openingNameOf, type OpeningBook } from '@/lib/openingBook';
+import { LineBook, repertoireLines, type Study } from '@/lib/lineBook';
+import { fr, lineToWhite, material, moveToUci, START_FEN, tryMove, uciToMove, uciToSan, winp, MATE_SCORE, terminalEval } from '@/lib/chess';
 import type { Grade } from '@/lib/review';
 import { OPENINGS } from '@/content/openings';
 import { piecesFromFen, fenBoard } from '@/components/board/geometry';
@@ -19,6 +21,8 @@ export interface GameConfig {
   color: 'w' | 'b';
   time: TimeControl | null;
   startFen?: string;
+  /** Ouverture à travailler : le bot y répond avec les lignes du guide. */
+  study?: Study | null;
   /** Reprise d'une partie interrompue (rechargement, changement d'application). */
   resume?: { sans: string[]; clocks: { w: number; b: number } | null; grades: (Grade | null)[] };
 }
@@ -29,6 +33,8 @@ export interface OngoingGame {
   color: 'w' | 'b';
   time: TimeControl | null;
   startFen: string;
+  /** Référence de l'ouverture travaillée (voir findStudy). */
+  study?: string;
   sans: string[];
   clocks: { w: number; b: number } | null;
   grades: (Grade | null)[];
@@ -72,8 +78,10 @@ function gradeLive(o: { loss: number; dcp: number; isBest: boolean; mateMissed: 
 }
 
 const SAY = {
-  hello: ['Bonne partie !', 'Je suis prêt. À toi de jouer.', 'Allons-y.'],
+  hello: ['Bonne partie !', 'Tout est en place. À toi de jouer.', 'Allons-y.'],
   capture: ['Merci pour la pièce.', 'Je prends.', 'Celle-là était en prise.'],
+  drawNo: ['Pas encore. Il reste du jeu.', 'Non merci, je continue.'],
+  drawEarly: ['Il est trop tôt pour une nulle. Jouons encore un peu.'],
   check: ['Échec !', 'Attention à ton roi.'],
   oops: ['Aïe, je ne l\'avais pas vu.', 'Bien vu.', 'Joli coup.'],
   win: ['Bien joué de ma part, je crois. Regarde la revue pour comprendre.', 'Partie terminée. On rejoue ?'],
@@ -107,6 +115,16 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
   const [engineDown, setEngineDown] = useState(false);
   const clocks = useRef<{ w: number; b: number; running: 'w' | 'b' | null; since: number }>({ w: 0, b: 0, running: null, since: 0 });
   const [clockView, setClockView] = useState<{ w: number; b: number; running: 'w' | 'b' | null }>({ w: 0, b: 0, running: null });
+  const names = useRef<OpeningBook | null>(null);
+  const announced = useRef(false);
+  const lastOffer = useRef(-99);
+  const [offering, setOffering] = useState(false);
+  const [offPlan, setOffPlan] = useState<{ ply: number; san: string } | null>(null);
+  const studyRef = config?.study?.ref;
+  const studyBook = useMemo(() => (studyRef ? new LineBook(repertoireLines([studyRef])) : null), [studyRef]);
+  useEffect(() => {
+    loadBook().then((b) => { names.current = b; }).catch(() => { /* pas de nom d'ouverture */ });
+  }, []);
   const cfg = useRef(config);
   useLayoutEffect(() => {
     cfg.current = config;
@@ -146,6 +164,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
       color: conf.color,
       time: tc,
       startFen: startFen.current,
+      study: conf.study?.ref,
       sans,
       clocks: tc ? { w: Math.max(0, clockNow('w')), b: Math.max(0, clockNow('b')) } : null,
       grades: grades.current.slice(0, sans.length),
@@ -183,7 +202,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
         level: `Bot ${conf.bot.elo}`,
         result: res.result,
         termination: res.termination,
-        opening: startFen.current === START_FEN ? detectOpening(sans) : null,
+        opening: await openingNameOf(sans, startFen.current),
         start_fen: startFen.current,
         pgn: c.pgn().slice(0, 20000),
         moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
@@ -261,7 +280,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     const best = r0.lines[0].pv[0] ?? null;
     const played = moveToUci(m);
     const sans = c.history().slice(0, ply + 1);
-    const book = startFen.current === START_FEN && ply < 20 && OPENINGS.some((o) => o.cat !== 'piege' && sans.every((x, i) => o.moves.split(' ')[i] === x));
+    const book = startFen.current === START_FEN && ply < 24 && (OPENINGS.some((o) => o.cat !== 'piege' && sans.every((x, i) => o.moves.split(' ')[i] === x)) || (loss < 5 && !!names.current?.has(after)));
     const mateMissed = r0.lines[0].mate != null && r0.lines[0].mate > 0 && !(ca >= MATE_SCORE - 1000) && !afterC.isCheckmate();
     const grade = gradeLive({ loss, dcp, isBest: played === best, mateMissed, mates: afterC.isCheckmate(), book });
     const bestSan = best ? uciToSan(before, best) : null;
@@ -308,13 +327,17 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     // Si le moteur plante (Worker tué par le système), getEngine() en recrée un : on réessaie une fois.
     for (let attempt = 0; attempt < 2 && !uci; attempt++) {
       try {
-        uci = await pickBotMove(getEngine(), fen, sans, conf.bot);
+        uci = await pickBotMove(getEngine(), fen, sans, conf.bot, Math.random, {
+          history: { fen: startFen.current, moves: c.history({ verbose: true }).map(moveToUci) },
+          study: conf.study?.ref,
+          clockMs: conf.time ? clockNow(c.turn()) : null,
+        });
       } catch {
         uci = null;
       }
       if (tk !== token.current) return;
     }
-    const wait = thinkTime(conf.bot.elo, legal, Math.random()) - (performance.now() - t0);
+    const wait = thinkTime(conf.bot.elo, legal, Math.random(), conf.time ? clockNow(c.turn()) : null) - (performance.now() - t0);
     if (wait > 0) await sleep(wait);
     if (tk !== token.current || resultRef.current) return;
     setThinking(false);
@@ -328,6 +351,14 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     if (!res) return;
     if (res.m.captured && Math.random() < 0.35) setBotSay(pick(SAY.capture));
     else if (res.m.san.includes('+') && Math.random() < 0.4) setBotSay(pick(SAY.check));
+    else if (!announced.current && chess.current.history().length >= 5) {
+      // Une seule fois par partie, le bot nomme l'ouverture quand elle devient précise.
+      const hit = names.current?.find(chess.current.history(), startFen.current);
+      if (hit && hit.ply >= 4) {
+        announced.current = true;
+        setBotSay(`${hit.family} : on est dans ${hit.variation ? 'une ligne connue' : 'la théorie'}.`);
+      }
+    }
     if (checkEnd()) return;
     // Prémouvements : on joue le premier s'il est devenu légal, sinon on les annule tous.
     const queue = premovesRef.current;
@@ -345,7 +376,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
         playSound('error');
       }
     }
-  }, [applyMove, checkEnd]);
+  }, [applyMove, checkEnd, clockNow]);
 
   const humanMoveRef = useRef<((m: BoardMove, fromPremove?: boolean) => void) | null>(null);
   const humanMove = useCallback(
@@ -354,15 +385,19 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
       if (!conf || resultRef.current) return;
       if (chess.current.turn() !== conf.color) return;
       const ply = chess.current.history().length;
+      const planned = studyBook?.moves(chess.current.fen()) ?? [];
       const res = applyMove({ from: bm.from, to: bm.to, promotion: bm.promotion });
       if (!res) return;
       setMessage(null);
+      // Hors du plan : on le dit après coup, sans annuler le coup.
+      setOffPlan(planned.length && !planned.includes(res.m.san) ? { ply, san: planned[0] } : null);
+      if (res.m.captured && 'nbrq'.includes(res.m.captured) && !chess.current.isAttacked(res.m.to, conf.color === 'w' ? 'b' : 'w') && Math.random() < 0.5) setBotSay(pick(SAY.oops));
       const tk = token.current;
       if (coachOn) void runCoach(res.before, res.m, ply, tk);
       if (checkEnd()) return;
       void botTurn();
     },
-    [applyMove, checkEnd, botTurn, coachOn, runCoach],
+    [applyMove, checkEnd, botTurn, coachOn, runCoach, studyBook],
   );
   useEffect(() => {
     humanMoveRef.current = humanMove;
@@ -392,6 +427,10 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     setPre([]);
     setThinking(false);
     setEngineDown(false);
+    setOffPlan(null);
+    setOffering(false);
+    announced.current = false;
+    lastOffer.current = -99;
     setBotSay(conf.resume ? 'On reprend là où on en était.' : pick(SAY.hello));
     const tc = conf.time;
     const rc = conf.resume?.clocks;
@@ -467,6 +506,7 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
       if (c.turn() === conf.color && undone >= 1) break;
     }
     grades.current = grades.current.slice(0, c.history().length);
+    setOffPlan(null);
     setCoach(null);
     setHint(null);
     setView(null);
@@ -479,6 +519,31 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     if (!cfg.current || resultRef.current) return;
     finish({ result: human === 'w' ? '0-1' : '1-0', reason: 'Tu as abandonné.', termination: 'abandon' });
   }, [finish, human]);
+
+  /** Proposition de nulle : Stockfish évalue la position, le bot accepte s'il n'a rien à espérer. */
+  const offerDraw = useCallback(async () => {
+    const conf = cfg.current;
+    const c = chess.current;
+    if (!conf || resultRef.current || offering || c.turn() !== conf.color) return;
+    const ply = c.history().length;
+    if (ply < 20) return setBotSay(pick(SAY.drawEarly));
+    if (ply - lastOffer.current < 10) return setBotSay('Tu viens de demander. Joue encore quelques coups.');
+    lastOffer.current = ply;
+    setOffering(true);
+    const tk = token.current;
+    const fen = c.fen();
+    try {
+      const r = await getAnalysisEngine().search(fen, { depth: 12, multipv: 1 });
+      if (tk !== token.current || fen !== chess.current.fen() || resultRef.current) return;
+      const white = lineToWhite(r.lines[0], fen);
+      if (r.lines[0] && acceptsDraw(conf.color === 'w' ? -white : white, ply)) finish({ result: '1/2-1/2', reason: `Nulle par accord : ${conf.bot.name} accepte ta proposition.`, termination: 'accord' });
+      else setBotSay(pick(SAY.drawNo));
+    } catch {
+      setMessage('Le moteur ne répond pas. Réessaie dans un instant.');
+    } finally {
+      setOffering(false);
+    }
+  }, [finish, offering]);
 
   const askHint = useCallback(async () => {
     const conf = cfg.current;
@@ -543,6 +608,11 @@ export function useBotGame(config: GameConfig | null, coachOn: boolean) {
     evalW,
     hint,
     askHint,
+    offerDraw,
+    offering,
+    offPlan,
+    /** Coups du guide dans la position actuelle (vide hors du répertoire). */
+    planMoves: studyBook && !result ? studyBook.moves(snap.fen) : [],
     takeback,
     resign,
     restart: () => {

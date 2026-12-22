@@ -242,5 +242,7 @@
   opacity: 0.13;
   mask-image: linear-gradient(to right, transparent, #000 65%);
 }
+/* Sur téléphone le texte prend toute la largeur : le motif passerait dessous et gênerait la lecture. */
+@media (max-width: 767px) { .section-band::after { display: none; } }
 .sec-chip { background: var(--sec); color: var(--on-sec, #fff); }
 [data-theme='dark'] .sec-chip { color: #0d1120; }

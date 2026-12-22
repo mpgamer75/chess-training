@@ -1,6 +1,7 @@
 // Import de parties depuis chess.com ou Lichess : fonctions pures (testées), partagées par la route serveur et la page.
 import { Chess } from 'chess.js';
-import { cleanPgn, detectOpening, moveToUci } from '@/lib/chess';
+import { cleanPgn, moveToUci } from '@/lib/chess';
+import { openingNameOf } from '@/lib/openingBook';
 import type { NewGame } from '@/lib/client/store';
 
 export type ImportSite = 'chesscom' | 'lichess';
@@ -145,12 +146,18 @@ export function pgnToGame(pgn: string, color: 'w' | 'b' | null): PgnToGame {
       level: null,
       result: normResult(h.Result),
       termination: h.Termination?.slice(0, 30) ?? null,
-      opening: (h.Opening ?? detectOpening(moves.map((m) => m.san)))?.slice(0, 120) ?? null,
+      // Nom du site (souvent en anglais) en attendant : withOpening() met le nom français du livre.
+      opening: h.Opening?.slice(0, 120) ?? null,
       start_fen: moves[0].before,
       pgn: clean.slice(0, 20000),
       moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
     },
   };
+}
+
+/** Remplace le nom d'ouverture du site par le nom français du livre, retrouvé par position. */
+export async function withOpening(g: NewGame): Promise<NewGame> {
+  return { ...g, opening: (await openingNameOf(g.moves.map((m) => m.san), g.start_fen)) ?? g.opening };
 }
 
 /** Clé de doublon : la liste des parties ne garde ni le PGN ni la date de la partie, on compare joueurs, résultat et nombre de demi-coups. */

@@ -1,5 +1,5 @@
 import { describe, expect, it, afterAll } from 'vitest';
-import { parseInfo } from '@/lib/engine/uci';
+import { Engine, parseInfo } from '@/lib/engine/uci';
 import { nodeEngine } from './nodeEngine';
 
 describe('parseInfo', () => {
@@ -10,6 +10,21 @@ describe('parseInfo', () => {
   it('lit un mat et ignore les bornes', () => {
     expect(parseInfo('info depth 5 multipv 1 score mate 2 pv d1h5')?.mate).toBe(2);
     expect(parseInfo('info depth 5 multipv 1 score cp 10 lowerbound pv d1h5')).toBeNull();
+  });
+});
+
+describe('historique', () => {
+  it('envoie les coups joués, pour que le moteur voie les répétitions', async () => {
+    const sent: string[] = [];
+    let out: (l: string) => void = () => {};
+    const e = new Engine({
+      send: (c) => { sent.push(c); if (c === 'uci') queueMicrotask(() => out('uciok')); if (c.startsWith('go')) queueMicrotask(() => out('bestmove e2e4')); },
+      listen: (f) => { out = f; },
+      terminate: () => {},
+    });
+    await e.search('F1', { depth: 1, history: { fen: 'F0', moves: ['g1f3', 'g8f6'] } });
+    await e.search('F1', { depth: 1, history: { fen: 'F0', moves: [] } });
+    expect(sent.filter((c) => c.startsWith('position'))).toEqual(['position fen F0 moves g1f3 g8f6', 'position fen F1']);
   });
 });
 

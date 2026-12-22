@@ -72,9 +72,11 @@ function lineScore(l: EngineLine | undefined): number | null {
 
 /**
  * Note chaque coup à partir des positions analysées (fens.length === moves.length + 1).
+ * `knownPlies` : demi-coups qui restent dans le grand livre des noms. Il contient aussi de mauvaises ouvertures :
+ * un coup n'y est « Théorie » que s'il perd moins de 5 points.
  * Règles : voir CLAUDE.md, section « Analyse et notation ».
  */
-export function classifyGame(fens: string[], moves: Move[], pos: PositionEval[], depth: number, engine: string): Analysis {
+export function classifyGame(fens: string[], moves: Move[], pos: PositionEval[], depth: number, engine: string, knownPlies = 0): Analysis {
   const book = bookPlies(
     moves.map((m) => m.san),
     fens[0],
@@ -94,9 +96,10 @@ export function classifyGame(fens: string[], moves: Move[], pos: PositionEval[],
     const best = L0?.pv[0] ?? null;
     const uci = m.from + m.to + (m.promotion ?? '');
     const after = new Chess(fens[i + 1]);
-    const lossAdj = uci === best || i < book ? 0 : loss;
+    const theory = i < book || (i < knownPlies && loss < 5);
+    const lossAdj = uci === best || theory ? 0 : loss;
     let k: Grade;
-    if (i < book) k = 'book';
+    if (theory) k = 'book';
     else if (after.isCheckmate()) k = 'best';
     else if (L0 && L0.mate != null && L0.mate > 0 && !(Ea >= MATE_SCORE - 1000)) k = 'miss';
     else if (uci === best || lossAdj < 1) {
@@ -134,6 +137,8 @@ export function classifyGame(fens: string[], moves: Move[], pos: PositionEval[],
 export interface AnalyzeInput {
   startFen: string;
   sans: string[];
+  /** Voir classifyGame. */
+  knownPlies?: number;
 }
 export interface AnalyzeProgress {
   phase: 'scan' | 'verify';
@@ -189,7 +194,7 @@ export async function analyzeGame(
     onProgress?.({ phase: 'verify', done: n, total: list.length });
     pos[list[n]] = await evalAt(fens[list[n]], deep);
   }
-  return classifyGame(fens, moves, pos, depth, engineName);
+  return classifyGame(fens, moves, pos, depth, engineName, input.knownPlies);
 }
 
 /** Moments clés : les coups qui font le plus basculer la partie. */

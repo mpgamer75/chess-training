@@ -1,6 +1,7 @@
 // Statistiques calculées à partir des parties enregistrées (fonctions pures, testées).
 import type { GameSummary } from './client/store';
 import type { Grade } from './review';
+import { splitName } from './openingBook';
 import { botElo, myAccuracy, outcome } from './gameFacts';
 
 export interface BotRow {
@@ -46,8 +47,33 @@ export interface Summary {
   analyzed: number;
   /** Précision moyenne sur les 20 dernières parties analysées. */
   recentAcc: number | null;
-  /** Estimation de niveau : Elo du bot le plus fort contre lequel le score est d'au moins 50 % (au moins 3 parties). */
+  /** Elo estimé d'après les résultats contre les bots (voir playerRating), au moins 3 parties. */
   level: number | null;
+}
+
+/**
+ * Elo estimé : la force qui rend les résultats des 30 dernières parties contre des bots les plus vraisemblables.
+ * Une nulle fictive contre la moyenne des adversaires évite un Elo infini quand tout est gagné ou perdu.
+ * C'est un repère : l'Elo des bots est lui-même approximatif sous 1320.
+ */
+export function playerRating(games: GameSummary[]): number | null {
+  const res = games.flatMap((g) => {
+    const elo = botElo(g);
+    const o = outcome(g);
+    return elo == null || !o ? [] : [{ elo, pts: o === 'win' ? 1 : o === 'draw' ? 0.5 : 0 }];
+  }).slice(0, 30);
+  if (res.length < 3) return null;
+  const mean = res.reduce((a, r) => a + r.elo, 0) / res.length;
+  const all = [...res, { elo: mean, pts: 0.5 }];
+  const score = all.reduce((a, r) => a + r.pts, 0);
+  let lo = 100, hi = 3600;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const expected = all.reduce((a, r) => a + 1 / (1 + 10 ** ((r.elo - mid) / 400)), 0);
+    if (expected < score) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(Math.max(100, Math.min(3300, lo)) / 10) * 10;
 }
 
 export function summary(games: GameSummary[]): Summary {
@@ -60,14 +86,13 @@ export function summary(games: GameSummary[]): Summary {
   }
   const decided = win + draw + loss;
   const accs = games.map(myAccuracy).filter((a): a is number => a != null).slice(0, 20);
-  const rows = botTable(games).filter((r) => r.games >= 3 && r.score >= 50);
   return {
     games: games.length,
     win, draw, loss,
     scorePct: decided ? Math.round(((win + draw / 2) / decided) * 100) : null,
     analyzed: games.filter((g) => g.analyzed).length,
     recentAcc: accs.length ? Math.round((accs.reduce((a, b) => a + b, 0) / accs.length) * 10) / 10 : null,
-    level: rows.length ? Math.max(...rows.map((r) => r.elo)) : null,
+    level: playerRating(games),
   };
 }
 
@@ -97,12 +122,14 @@ export function openingTable(games: GameSummary[]): OpeningRow[] {
   for (const g of games) {
     const o = outcome(g);
     if (!g.opening || !o) continue;
-    const r = map.get(g.opening) ?? { games: 0, pts: 0, accs: [] };
+    // Regroupées par famille : « Défense sicilienne : variante Najdorf » compte avec toutes les siciliennes.
+    const name = splitName(g.opening).family;
+    const r = map.get(name) ?? { games: 0, pts: 0, accs: [] };
     r.games++;
     r.pts += o === 'win' ? 1 : o === 'draw' ? 0.5 : 0;
     const a = myAccuracy(g);
     if (a != null) r.accs.push(a);
-    map.set(g.opening, r);
+    map.set(name, r);
   }
   return [...map.entries()]
     .map(([name, r]) => ({ name, games: r.games, score: Math.round((r.pts / r.games) * 100), acc: r.accs.length ? Math.round((r.accs.reduce((a, b) => a + b, 0) / r.accs.length) * 10) / 10 : null }))

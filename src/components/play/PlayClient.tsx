@@ -1,9 +1,16 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Horse, ArrowCounterClockwise, ArrowsClockwise, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, Flag, Lightbulb, Play, ChartLineUp, Robot } from '@phosphor-icons/react';
-import { BOTS, findBot, type Bot } from '@/lib/bots';
+import { Horse, ArrowCounterClockwise, ArrowsClockwise, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, Flag, Handshake, Lightbulb, Play, ChartLineUp, Robot, Target } from '@phosphor-icons/react';
+import { BOTS, CUSTOM_MIN, findBot, isCustom, type Bot } from '@/lib/bots';
+import { GUIDES } from '@/content/guides';
+import { OPENINGS } from '@/content/openings';
+import { findStudy, type Study } from '@/lib/lineBook';
+import { botTable, playerRating, type BotRow } from '@/lib/stats';
+import { getStore, type GameSummary } from '@/lib/client/store';
+import { useOpening } from '@/lib/client/useOpening';
+import { OpeningTag } from '@/components/game/OpeningTag';
 import { Board } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
 import { PlayerBar } from '@/components/game/PlayerBar';
@@ -33,6 +40,14 @@ function readPrefs(): { botId?: string; color?: 'w' | 'r' | 'b'; time?: number }
     return {};
   }
 }
+function savePrefs(p: { botId: string; color: 'w' | 'r' | 'b'; time: number }) {
+  try {
+    localStorage.setItem(PREF, JSON.stringify(p));
+  } catch {
+    /* navigation privée */
+  }
+}
+const roundElo = (e: number) => Math.min(3150, Math.max(CUSTOM_MIN, Math.round(e / 50) * 50));
 const pickColor = (c: 'w' | 'r' | 'b' | undefined | null): 'w' | 'b' => (c === 'b' ? 'b' : c === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w');
 /** FEN valide pour commencer une partie, ou null. */
 function validStartFen(fen: string | null): string | null {
@@ -45,6 +60,8 @@ function validStartFen(fen: string | null): string | null {
   }
 }
 
+const resumeConfig = (g: OngoingGame): GameConfig => ({ bot: findBot(g.botId), color: g.color, time: g.time, startFen: g.startFen, study: findStudy(g.study), resume: { sans: g.sans, clocks: g.clocks, grades: g.grades } });
+
 function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   return (
     <span className="grid shrink-0 place-items-center rounded-md font-bold text-white" style={{ width: size, height: size, background: eloBand(bot.elo).color, fontSize: size * 0.36 }} aria-hidden>
@@ -53,41 +70,63 @@ function BotAvatar({ bot, size = 44 }: { bot: Bot; size?: number }) {
   );
 }
 
-function Setup({ onStart, startFen }: { onStart: (c: GameConfig) => void; startFen: string | null }) {
+/** « 3 V, 1 N, 2 D » contre un bot, ou null. */
+function recordOf(rows: BotRow[], elo: number) {
+  return rows.find((r) => r.elo === elo) ?? null;
+}
+
+function Setup({ onStart, startFen, initialStudy }: { onStart: (c: GameConfig) => void; startFen: string | null; initialStudy: Study | null }) {
   const [botId, setBotId] = useState('mathis');
-  const [color, setColor] = useState<'w' | 'r' | 'b'>('w');
+  const [color, setColor] = useState<'w' | 'r' | 'b'>(initialStudy?.side ?? 'w');
   const [time, setTime] = useState(0);
+  const [customElo, setCustomElo] = useState(1000);
+  const eloTouched = useRef(false);
+  const [study, setStudy] = useState<Study | null>(initialStudy);
   const [ongoing, setOngoing] = useState<OngoingGame | null>(null);
+  const [games, setGames] = useState<GameSummary[]>([]);
   useEffect(() => {
     const p = readPrefs();
     // Préférences lues après le montage (le serveur ne connaît pas ce navigateur).
     /* eslint-disable react-hooks/set-state-in-effect */
-    if (p.botId) setBotId(p.botId);
-    if (p.color) setColor(p.color);
+    if (p.botId) {
+      setBotId(p.botId);
+      if (isCustom(p.botId)) setCustomElo(findBot(p.botId).elo);
+    }
+    if (p.color && !initialStudy) setColor(p.color);
     if (typeof p.time === 'number') setTime(p.time);
     setOngoing(readOngoing());
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+    getStore().then((s) => s.list()).then((l) => {
+      setGames(l);
+      const r = playerRating(l);
+      // Le curseur part de ton niveau, sauf si tu as déjà choisi un Elo sur mesure.
+      if (r && !eloTouched.current && !(p.botId && isCustom(p.botId))) setCustomElo(roundElo(r));
+    }).catch(() => { /* hors ligne : pas de résultats affichés */ });
+  }, [initialStudy]);
+  const rows = useMemo(() => botTable(games), [games]);
+  const rating = useMemo(() => playerRating(games), [games]);
   const resume = () => {
     if (!ongoing) return;
     window.scrollTo({ top: 0 });
-    onStart({ bot: findBot(ongoing.botId), color: ongoing.color, time: ongoing.time, startFen: ongoing.startFen, resume: { sans: ongoing.sans, clocks: ongoing.clocks, grades: ongoing.grades } });
+    onStart(resumeConfig(ongoing));
   };
   const dropOngoing = () => {
     clearOngoing();
     setOngoing(null);
   };
   const bot = findBot(botId);
+  const activeStudy = startFen ? null : study;
   const go = () => {
-    try {
-      localStorage.setItem(PREF, JSON.stringify({ botId, color, time }));
-    } catch {
-      /* rien */
-    }
+    savePrefs({ botId, color, time });
     // Depuis une position, la couleur par défaut est le camp au trait.
-    const c = startFen && color === 'w' && new Chess(startFen).turn() === 'b' ? 'b' : pickColor(color);
+    const c = activeStudy ? activeStudy.side : startFen && color === 'w' && new Chess(startFen).turn() === 'b' ? 'b' : pickColor(color);
     window.scrollTo({ top: 0 });
-    onStart({ bot, color: c, time: TIMES[time], startFen: startFen ?? undefined });
+    onStart({ bot, color: c, time: TIMES[time], startFen: startFen ?? undefined, study: activeStudy });
+  };
+  const chooseCustom = (elo: number) => {
+    eloTouched.current = true;
+    setCustomElo(elo);
+    setBotId(`custom-${elo}`);
   };
   const ongoingBot = ongoing ? findBot(ongoing.botId) : null;
   const groups: { title: string; bots: Bot[] }[] = [
@@ -95,60 +134,96 @@ function Setup({ onStart, startFen }: { onStart: (c: GameConfig) => void; startF
     { title: 'Joueurs de club', bots: BOTS.filter((b) => b.elo >= 1000 && b.elo < 2000) },
     { title: 'Experts et maîtres', bots: BOTS.filter((b) => b.elo >= 2000) },
   ];
+  const custom = isCustom(botId);
+  const band = eloBand(customElo);
+  const rec = recordOf(rows, bot.elo);
   return (
-    <div className="mx-auto grid max-w-[1680px] gap-6 px-4 pt-6 pb-28 lg:grid-cols-[1fr_380px] lg:px-8 lg:py-7">
-      <div>
-        <SectionBand section="jouer" icon={Horse} title="Jouer contre un bot" lead="Chaque bot a un Elo calibré. Au-dessus de 1320, c'est Stockfish 19 qui limite lui-même sa force ; en dessous, un joueur simulé qui fait des fautes de débutant, ancré sur Stockfish 1320." />
-        {ongoing && ongoingBot && !startFen && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/40 bg-ink-tint px-4 py-3" role="region" aria-label="Partie en cours">
-            <p className="text-[15px]"><span className="font-semibold">Partie en cours contre {ongoingBot.name} ({ongoingBot.elo})</span> <span className="text-muted">· {ongoing.sans.length} demi-coups joués{ongoing.time ? ` · ${ongoing.time.label}` : ''}</span></p>
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={resume}><Play weight="fill" size={16} />Reprendre la partie</Button>
-              <Button onClick={dropOngoing}>Oublier cette partie</Button>
+    <div className="mx-auto max-w-[1680px] px-4 pt-6 pb-28 lg:px-8 lg:py-7">
+      <SectionBand section="jouer" icon={Horse} title="Jouer contre un bot" lead={rating ? `Ton niveau estimé contre les bots : ${rating}. Choisis un adversaire proche pour progresser.` : 'Choisis un adversaire. Après trois parties, ton niveau estimé apparaîtra ici.'} />
+      {ongoing && ongoingBot && !startFen && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/40 bg-ink-tint px-4 py-3" role="region" aria-label="Partie en cours">
+          <p className="text-[15px]"><span className="font-semibold">Partie en cours contre {ongoingBot.name} ({ongoingBot.elo})</span> <span className="text-muted">· {ongoing.sans.length} demi-coups joués{ongoing.time ? ` · ${ongoing.time.label}` : ''}</span></p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={resume}><Play weight="fill" size={16} />Reprendre la partie</Button>
+            <Button onClick={dropOngoing}>Oublier cette partie</Button>
+          </div>
+        </div>
+      )}
+      {startFen && (
+        <div className="mb-5 flex items-center gap-4 rounded-lg border border-rule bg-sheet p-3">
+          <div className="w-28 shrink-0"><Board fen={startFen} label="Position de départ" orientation={new Chess(startFen).turn()} /></div>
+          <p className="text-[15px]"><span className="font-semibold">Partie depuis une position.</span> <span className="text-muted">Choisis un bot : la partie commence ici, {new Chess(startFen).turn() === 'w' ? 'les Blancs' : 'les Noirs'} au trait. Tu joues le camp au trait, sauf si tu choisis l&apos;autre couleur.</span></p>
+        </div>
+      )}
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px] lg:items-start">
+        <div className="order-2 grid gap-6 lg:order-1">
+          <section aria-labelledby="h-custom" className={`rounded-xl border bg-sheet p-4 ${custom ? 'border-transparent ring-2' : 'border-rule'}`} style={{ ['--tw-ring-color' as string]: band.color }}>
+            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+              <div className="min-w-0">
+                <h2 id="h-custom" className="font-semibold">Bot sur mesure</h2>
+                <p className="text-sm text-muted">{rating ? 'Réglé sur ton niveau. Monte de 100 quand tu gagnes souvent.' : 'Règle la force exacte de ton adversaire.'}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-right"><span className="block text-[26px] leading-none font-bold tabular">{customElo}</span><span className="text-[12px] font-semibold condensed" style={{ color: band.ink }}>{band.label}</span></span>
+                <Button aria-pressed={custom} variant={custom ? 'primary' : 'secondary'} onClick={() => chooseCustom(customElo)}>{custom ? 'Choisi' : 'Choisir'}</Button>
+              </div>
             </div>
-          </div>
-        )}
-        {startFen && (
-          <div className="mb-5 flex items-center gap-4 rounded-lg border border-rule bg-sheet p-3">
-            <div className="w-28 shrink-0"><Board fen={startFen} label="Position de départ" orientation={new Chess(startFen).turn()} /></div>
-            <p className="text-[15px]"><span className="font-semibold">Partie depuis une position.</span> <span className="text-muted">Choisis un bot : la partie commence ici, {new Chess(startFen).turn() === 'w' ? 'les Blancs' : 'les Noirs'} au trait. Tu joues le camp au trait, sauf si tu choisis l&apos;autre couleur.</span></p>
-          </div>
-        )}
-        <div className="grid gap-6">
+            <input type="range" min={CUSTOM_MIN} max={3150} step={50} value={customElo} onChange={(e) => chooseCustom(+e.target.value)} aria-label="Elo du bot sur mesure" aria-valuetext={`${customElo}, ${band.label}`} className="mt-2 h-11 w-full cursor-pointer" style={{ accentColor: band.color }} />
+            {rating && (
+              <div className="flex flex-wrap gap-2">
+                {([['Plus facile', -200], ['À ton niveau', 0], ['Plus dur', 200]] as const).map(([l, d]) => <Button key={l} size="sm" onClick={() => chooseCustom(roundElo(rating + d))}>{l}</Button>)}
+              </div>
+            )}
+          </section>
           {groups.map((g) => (
             <section key={g.title}>
-              <h2 className="mb-2 text-sm font-semibold text-muted">{g.title}</h2>
-              <div role="radiogroup" aria-label={g.title} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {g.bots.map((b) => <BotTile key={b.id} bot={b} selected={b.id === botId} onSelect={() => setBotId(b.id)} />)}
+              <h2 className="mb-2 font-semibold">{g.title}</h2>
+              <div role="radiogroup" aria-label={g.title} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {g.bots.map((b) => <BotTile key={b.id} bot={b} record={recordOf(rows, b.elo)} selected={b.id === botId} onSelect={() => setBotId(b.id)} />)}
               </div>
             </section>
           ))}
         </div>
+        <Panel className="order-1 h-fit p-5 lg:sticky lg:top-6 lg:order-2">
+          <div className="flex items-center gap-3">
+            <BotAvatar bot={bot} size={56} />
+            <div>
+              <p className="text-lg font-bold">{bot.name}</p>
+              <p className="text-muted tabular">Elo {bot.elo}{rec ? `, ${rec.win} V · ${rec.draw} N · ${rec.loss} D` : ''}</p>
+            </div>
+          </div>
+          <p className="mt-3 text-[15px]">{bot.style}</p>
+          <p className="mt-1 text-[13px] text-muted">{bot.elo >= 1320 ? 'Force réglée par Stockfish 19 lui-même.' : 'Joueur simulé, qui fait des fautes humaines.'}</p>
+          <div className="mt-5 grid gap-4">
+            {!startFen && (
+              <label className="grid gap-1.5">
+                <span className="text-sm font-semibold text-muted">Ouverture à travailler</span>
+                <select value={study?.ref ?? ''} onChange={(e) => setStudy(findStudy(e.target.value))} className="h-11 w-full rounded-md border border-rule-strong bg-sheet px-3 text-[15px] font-medium">
+                  <option value="">Aucune, partie libre</option>
+                  <optgroup label="Systèmes">{GUIDES.map((g) => <option key={g.id} value={`guide:${g.id}`}>{g.name} ({g.side === 'w' ? 'Blancs' : 'Noirs'})</option>)}</optgroup>
+                  <optgroup label="Lignes commentées">{OPENINGS.filter((o) => o.cat !== 'piege').map((o) => <option key={o.id} value={o.id}>{o.name} ({o.side === 'w' ? 'Blancs' : 'Noirs'})</option>)}</optgroup>
+                </select>
+              </label>
+            )}
+            {activeStudy ? (
+              <p className="rounded-md bg-sheet-2 px-3 py-2 text-[15px]">Tu joues les {activeStudy.side === 'w' ? 'Blancs' : 'Noirs'}. Le bot répond avec les défenses du guide, puis joue à son niveau.</p>
+            ) : (
+              <div className="grid gap-1.5">
+                <span className="text-sm font-semibold text-muted">Tes pièces</span>
+                <Segmented label="Couleur" value={color} onChange={setColor} options={[{ value: 'w', label: 'Blancs' }, { value: 'r', label: 'Au hasard' }, { value: 'b', label: 'Noirs' }]} className="w-full" />
+              </div>
+            )}
+            <div className="grid gap-1.5">
+              <span className="text-sm font-semibold text-muted">Cadence</span>
+              <Segmented label="Cadence" value={time} onChange={setTime} options={TIMES.map((t, i) => ({ value: i, label: t ? t.label : 'Libre' }))} className="w-full" />
+            </div>
+            <div className="hidden lg:block"><Button variant="primary" size="lg" onClick={go} className="w-full"><Play weight="fill" size={18} />Commencer la partie</Button></div>
+          </div>
+        </Panel>
       </div>
       <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-rule bg-sheet/95 px-4 py-3 backdrop-blur lg:hidden">
-        <Button variant="primary" size="lg" onClick={go} className="w-full"><Play weight="fill" size={18} />Commencer contre {bot.name} ({bot.elo})</Button>
+        <Button variant="primary" size="lg" onClick={go} className="w-full"><Play weight="fill" size={18} />Commencer contre {custom ? `un bot à ${bot.elo}` : `${bot.name} (${bot.elo})`}</Button>
       </div>
-      <Panel className="order-first h-fit p-5 lg:order-none lg:sticky lg:top-8">
-        <div className="flex items-center gap-3">
-          <BotAvatar bot={bot} size={56} />
-          <div>
-            <p className="text-lg font-bold">{bot.name}</p>
-            <p className="text-muted tabular">Elo {bot.elo}</p>
-          </div>
-        </div>
-        <p className="mt-3 text-[15px]">{bot.style}</p>
-        <div className="mt-5 grid gap-4">
-          <div className="grid gap-1.5">
-            <span className="text-sm font-semibold text-muted">Tes pièces</span>
-            <Segmented label="Couleur" value={color} onChange={setColor} options={[{ value: 'w', label: 'Blancs' }, { value: 'r', label: 'Au hasard' }, { value: 'b', label: 'Noirs' }]} className="w-full" />
-          </div>
-          <div className="grid gap-1.5">
-            <span className="text-sm font-semibold text-muted">Cadence</span>
-            <Segmented label="Cadence" value={time} onChange={setTime} options={TIMES.map((t, i) => ({ value: i, label: t ? t.label : 'Libre' }))} className="w-full" />
-          </div>
-          <Button variant="primary" size="lg" onClick={go} className="hidden w-full lg:inline-flex"><Play weight="fill" size={18} />Commencer la partie</Button>
-        </div>
-      </Panel>
     </div>
   );
 }
@@ -157,21 +232,30 @@ export function PlayClient() {
   const params = useSearchParams();
   const [config, setConfig] = useState<GameConfig | null>(null);
   const startFen = validStartFen(params.get('fen'));
+  const studyParam = params.get('ouverture');
+  const study = useMemo(() => findStudy(studyParam), [studyParam]);
   // Départ direct depuis l'accueil : /jouer?bot=mathis (couleur et cadence : celles de la dernière partie, sauf ?color=w|b|r).
   useEffect(() => {
+    if (config) return;
+    // Reprise directe depuis l'accueil. Sans partie gardée, on montre l'écran de réglage.
+    const saved = params.get('reprendre') ? readOngoing() : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (saved) return setConfig(resumeConfig(saved));
     const id = params.get('bot');
-    if (!id || config) return;
+    if (!id) return;
     const p = readPrefs();
     const c = (params.get('color') as 'w' | 'b' | 'r' | null) ?? p.color;
     const time = typeof p.time === 'number' ? (TIMES[p.time] ?? null) : null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setConfig({ bot: findBot(id), color: pickColor(c), time, startFen: startFen ?? undefined });
+     
+    setConfig({ bot: findBot(id), color: study?.side ?? pickColor(c), time, startFen: startFen ?? undefined, study: startFen ? null : study });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
   const { settings } = useSettings();
   const [flipped, setFlipped] = useState(false);
   const [showEval, setShowEval] = useState(false);
   const g = useBotGame(config, settings.coach);
+  const opening = useOpening(g.sans, g.startFen);
+  const [showPlan, setShowPlan] = useState(false);
   const orientation = (flipped ? (g.human === 'w' ? 'b' : 'w') : g.human) as 'w' | 'b';
   const nav = useCallback((p: number) => g.setView(p), [g]);
   useKeyNav(g.ply, g.sans.length, nav, !!config);
@@ -205,7 +289,7 @@ export function PlayClient() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setShowBest(false), [g.coach]);
 
-  if (!config) return <Setup onStart={setConfig} startFen={startFen && startFen !== START_FEN ? startFen : null} />;
+  if (!config) return <Setup onStart={setConfig} startFen={startFen && startFen !== START_FEN ? startFen : null} initialStudy={study} />;
   const bot = config.bot;
   const you = { name: 'Toi', kind: 'human' as const };
   const sideBar = (side: 'w' | 'b') => {
@@ -233,11 +317,12 @@ export function PlayClient() {
   const topSide = orientation === 'w' ? 'b' : 'w';
   const coach = g.coach;
   const tools = (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
       <ToolButton label="Indice" onClick={g.askHint} disabled={!!g.result || g.turn !== g.human}><Lightbulb size={20} /></ToolButton>
       <ToolButton label="Reprendre" onClick={g.takeback} disabled={!!g.result || g.sans.length === 0}><ArrowCounterClockwise size={20} /></ToolButton>
       <ToolButton label="Retourner" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={20} /></ToolButton>
-      <ToolButton label={confirmResign ? 'Confirmer' : 'Abandonner'} onClick={onResign} disabled={!!g.result || g.sans.length < 1} aria-pressed={confirmResign} className={confirmResign ? '!border-danger !text-danger' : ''}><Flag size={20} weight={confirmResign ? 'fill' : 'regular'} /></ToolButton>
+      <ToolButton label={g.offering ? 'Réfléchit' : 'Nulle'} title="Proposer la nulle" aria-label="Proposer la nulle" onClick={g.offerDraw} disabled={!!g.result || g.offering || g.turn !== g.human || g.sans.length < 2}><Handshake size={20} /></ToolButton>
+      <ToolButton label={confirmResign ? 'Confirmer' : 'Abandon'} onClick={onResign} disabled={!!g.result || g.sans.length < 1} aria-pressed={confirmResign} className={confirmResign ? '!border-danger !text-danger' : ''}><Flag size={20} weight={confirmResign ? 'fill' : 'regular'} /></ToolButton>
     </div>
   );
   const bestArrow = showBest && coach?.best ? [[coach.best.slice(0, 2), coach.best.slice(2, 4), 'g'] as [string, string, 'g'], [coach.played.slice(0, 2), coach.played.slice(2, 4), 'r'] as [string, string, 'r']] : [];
@@ -271,6 +356,7 @@ export function PlayClient() {
       }
       below={
         <div className="grid gap-2 lg:hidden">
+          <OpeningTag opening={opening} compact />
           <MoveStrip sans={g.sans} ply={g.ply} onNav={nav} />
           {tools}
           <NavButtons ply={g.ply} total={g.sans.length} onNav={nav} />
@@ -287,6 +373,26 @@ export function PlayClient() {
               </div>
             </div>
           </Panel>
+
+          {opening && <div className="hidden lg:block"><OpeningTag opening={opening} newTab /></div>}
+
+          {config.study && !g.result && (
+            <Panel className="p-4" role="region" aria-label="Ouverture travaillée">
+              <p className="flex items-center gap-2 font-semibold"><Target size={18} style={{ color: 'var(--sec-ouv)' }} aria-hidden />{config.study.name}</p>
+              {g.offPlan ? (
+                <p className="mt-1 text-[15px] text-muted" aria-live="polite">Au coup {Math.floor(g.offPlan.ply / 2) + 1}, le guide jouait <strong className="text-text tabular">{fr(g.offPlan.san)}</strong>. Continue, ou reprends ton coup.</p>
+              ) : g.planMoves.length ? (
+                <p className="mt-1 text-[15px] text-muted" aria-live="polite">{g.turn !== g.human ? 'Tu suis le guide. Le bot répond.' : showPlan ? <>Le guide joue <strong className="text-text tabular">{g.planMoves.map((m) => fr(m)).join(' ou ')}</strong>.</> : 'À toi : joue le prochain coup du montage.'}</p>
+              ) : (
+                <p className="mt-1 text-[15px] text-muted" aria-live="polite">Le guide s&apos;arrête ici. Applique le plan avec les bonnes pièces.</p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {g.offPlan && <Button size="sm" onClick={g.takeback}>Reprendre mon coup</Button>}
+                {!g.offPlan && g.planMoves.length > 0 && <Button size="sm" aria-pressed={showPlan} onClick={() => setShowPlan((v) => !v)}>{showPlan ? 'Cacher les coups du guide' : 'Montrer les coups du guide'}</Button>}
+                <Link href={config.study.href} target="_blank" className="inline-flex h-9 items-center rounded-md px-2 text-sm font-semibold text-ink hover:underline">Ouvrir le guide</Link>
+              </div>
+            </Panel>
+          )}
 
           {g.result ? (
             <Panel className="p-4">
@@ -356,9 +462,9 @@ export function PlayClient() {
   );
 }
 
-function ToolButton({ label, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+function ToolButton({ label, children, className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button type="button" {...p} className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-md border border-rule bg-sheet text-[12px] font-semibold text-muted transition-colors hover:border-ink hover:text-ink disabled:opacity-40">
+    <button type="button" {...p} className={`flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-rule bg-sheet text-[12px] font-semibold text-muted transition-colors hover:border-ink hover:text-ink disabled:opacity-40 ${className}`}>
       {children}
       {label}
     </button>

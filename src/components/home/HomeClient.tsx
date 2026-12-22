@@ -1,8 +1,14 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChartLineUp, GraduationCap, Horse, PuzzlePiece } from '@phosphor-icons/react';
+import { ArrowRight, BookOpenText, ChartLineUp, GraduationCap, Horse, PuzzlePiece } from '@phosphor-icons/react';
 import { BOTS, findBot } from '@/lib/bots';
+import { GUIDES } from '@/content/guides';
+import { MiniBoard } from '@/components/board/MiniBoard';
+import { readOngoing, type OngoingGame } from '@/components/play/useBotGame';
+import { chapterFen } from '@/lib/guides';
+import { useGuideProgress } from '@/lib/client/guideProgress';
+import { playSans } from '@/lib/chess';
 import { getStore, type GameSummary } from '@/lib/client/store';
 import { summary } from '@/lib/stats';
 import { formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
@@ -23,11 +29,14 @@ export function HomeClient() {
   const [games, setGames] = useState<GameSummary[] | null>(null);
   const { progress } = useProgress();
   const [lastBot, setLastBot] = useState<string | null>(null);
+  const [ongoing, setOngoing] = useState<OngoingGame | null>(null);
+  const { isDone } = useGuideProgress();
   useEffect(() => {
     getStore().then((s) => s.list()).then(setGames).catch(() => setGames([]));
+    // Partie en cours et préférence lues après le montage.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOngoing(readOngoing());
     try {
-      // Préférence lue après le montage.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLastBot(JSON.parse(localStorage.getItem('ee.play.v2') || '{}').botId ?? null);
     } catch {
       /* rien */
@@ -40,6 +49,15 @@ export function HomeClient() {
   const daily = EXERCISES[dayIndex(EXERCISES.length)];
   const dailyFen = resolveFen(daily.fen);
   const last = lastBot ? findBot(lastBot) : null;
+  // Système commencé et pas fini, sinon le premier jamais ouvert.
+  const chaptersDone = (g: (typeof GUIDES)[number]) => g.chapters.filter((c) => isDone(g.id, c.id)).length;
+  const guide = GUIDES.find((g) => chaptersDone(g) > 0 && chaptersDone(g) < g.chapters.length) ?? GUIDES.find((g) => chaptersDone(g) === 0) ?? GUIDES[0];
+  let ongoingFen: string | null = null;
+  try {
+    if (ongoing) ongoingFen = playSans(ongoing.startFen, ongoing.sans).fen();
+  } catch {
+    /* sauvegarde illisible : pas de carte de reprise */
+  }
 
   return (
     <div className="mx-auto max-w-[1520px] px-4 py-6 lg:px-8 lg:py-7">
@@ -52,9 +70,24 @@ export function HomeClient() {
           <h2 id="h-play" className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('jouer')} aria-hidden><Horse size={20} weight="fill" /></span>Jouer</h2>
           <Link href="/jouer" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink hover:underline">Tous les bots, couleur et cadence<ArrowRight size={14} /></Link>
         </div>
+        {ongoing && ongoingFen && (
+          <Link href="/jouer?reprendre=1" className="mt-3 flex items-center gap-4 rounded-lg border border-ink bg-sheet p-3 transition-colors hover:bg-ink-tint">
+            <span className="w-24 shrink-0 sm:w-28"><MiniBoard fen={ongoingFen} orientation={ongoing.color} /></span>
+            <span className="min-w-0">
+              <span className="block text-lg leading-snug font-bold">Reprendre ta partie contre {findBot(ongoing.botId).name} ({findBot(ongoing.botId).elo})</span>
+              <span className="block text-sm text-muted">{Math.ceil(ongoing.sans.length / 2)} coups joués{ongoing.time ? `, cadence ${ongoing.time.label}` : ''}. C&apos;est {ongoingFen.split(' ')[1] === ongoing.color ? 'à toi' : 'au bot'} de jouer.</span>
+            </span>
+            <ArrowRight size={22} weight="bold" className="ml-auto shrink-0 text-ink" aria-hidden />
+          </Link>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
+          {s?.level && (
+            <Link href={`/jouer?bot=custom-${Math.max(250, Math.min(3150, Math.round(s.level / 50) * 50))}`} className="inline-flex h-12 items-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
+              Partie à ton niveau ({Math.max(250, Math.min(3150, Math.round(s.level / 50) * 50))})<ArrowRight size={18} weight="bold" />
+            </Link>
+          )}
           {last && (
-            <Link href={`/jouer?bot=${last.id}`} className="inline-flex h-12 items-center gap-2 rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">
+            <Link href={`/jouer?bot=${last.id}`} className={`inline-flex h-12 items-center gap-2 rounded-md px-5 font-semibold ${s?.level ? 'border border-rule-strong bg-sheet hover:border-ink' : 'bg-ink-fill text-on-ink hover:bg-ink-hover'}`}>
               Revanche contre {last.name} ({last.elo})<ArrowRight size={18} weight="bold" />
             </Link>
           )}
@@ -65,10 +98,10 @@ export function HomeClient() {
             </Link>
           ))}
         </div>
-        <p className="mt-2 text-sm text-muted">{s?.level ? `Ton niveau estimé : ${s.level}. Les bots proposés sont autour.` : 'Commence par un bot à 600 ou 800 : le niveau estimé apparaîtra après quelques parties.'}</p>
+        <p className="mt-2 text-sm text-muted">{s?.level ? `Ton niveau estimé contre les bots : ${s.level}, sur tes 30 dernières parties.` : 'Commence par un bot à 600 ou 800 : le niveau estimé apparaîtra après quelques parties.'}</p>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <Panel className="p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('exo')} aria-hidden><PuzzlePiece size={20} weight="fill" /></span>Exercice du jour</h2>
           <Link href={`/exercices?id=${encodeURIComponent(daily.id)}`} className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
@@ -92,7 +125,19 @@ export function HomeClient() {
           <p className="mt-3 border-t border-rule pt-3 text-sm text-muted">{LESSONS.filter((l) => progress.lessons[l.id]?.done).length} leçons terminées sur {LESSONS.length}.</p>
         </Panel>
 
-        <section aria-labelledby="h-games" className="overflow-hidden rounded-lg border border-rule bg-sheet lg:col-span-2">
+        <Panel className="p-5 lg:col-span-2 xl:col-span-1">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('ouv')} aria-hidden><BookOpenText size={20} weight="fill" /></span>Un système à apprendre</h2>
+          <Link href={`/ouvertures/systemes/${guide.id}`} className="mt-3 grid grid-cols-[minmax(0,180px)_1fr] items-center gap-4">
+            <MiniBoard fen={chapterFen(guide.chapters[0])} orientation={guide.side} />
+            <span className="min-w-0">
+              <span className="block font-semibold">{guide.name}</span>
+              <span className="block text-sm text-muted">{guide.tagline}</span>
+              <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--sec-ouv)' }}>{chaptersDone(guide) ? `Continuer (${chaptersDone(guide)} sur ${guide.chapters.length})` : 'Apprendre'}<ArrowRight size={14} /></span>
+            </span>
+          </Link>
+        </Panel>
+
+        <section aria-labelledby="h-games" className="overflow-hidden rounded-lg border border-rule bg-sheet lg:col-span-2 xl:col-span-3">
           <div className="flex items-center justify-between px-5 pt-4 pb-3">
             <h2 id="h-games" className="flex items-center gap-2 text-lg font-semibold"><span className="sec-chip grid h-9 w-9 place-items-center rounded-lg" style={secVars('revue')} aria-hidden><ChartLineUp size={20} weight="fill" /></span>Dernières parties</h2>
             <Link href="/stats" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink hover:underline">Voir les progrès</Link>

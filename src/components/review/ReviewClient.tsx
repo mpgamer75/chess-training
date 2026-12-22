@@ -19,6 +19,9 @@ import { analyzeGame, BAD_GRADES, GRADES, GRADE_ORDER, keyMoments, performanceFr
 import { getAnalysisEngine, ENGINE_NAME } from '@/lib/engine/browser';
 import { explainPly, pvSans } from '@/lib/explain';
 import { fr, lineToWhite, moveToUci, tryMove, winp } from '@/lib/chess';
+import { loadBook } from '@/lib/openingBook';
+import { useOpening } from '@/lib/client/useOpening';
+import { OpeningTag } from '@/components/game/OpeningTag';
 import { soundForMove, playSound } from '@/lib/sound';
 
 const DEPTHS = [
@@ -39,6 +42,10 @@ export function ReviewClient({ id }: { id: string }) {
   const [flipped, setFlipped] = useState(false);
   const [line, setLine] = useState<{ fens: string[]; sans: string[]; k: number } | null>(null);
   const [retry, setRetry] = useState<{ i: number; fen: string; msg: string | null; solved: boolean } | null>(null);
+  // Recalculé depuis les coups : les parties enregistrées avant le livre portaient parfois un mauvais nom.
+  const gameSans = useMemo(() => game?.moves.map((m) => m.san) ?? [], [game]);
+  const opening = useOpening(gameSans, game?.start_fen);
+  const openingName = opening?.name ?? game?.opening;
   const abort = useRef<AbortController | null>(null);
   const started = useRef(false);
 
@@ -76,8 +83,9 @@ export function ReviewClient({ id }: { id: string }) {
     if (!game || progress) return;
     abort.current = new AbortController();
     setProgress({ phase: 'scan', done: 0, total: fens.length });
+    const knownPlies = await loadBook().then((b) => b.plies(sans, game.start_fen)).catch(() => 0);
     try {
-      const a = await analyzeGame(getAnalysisEngine(), { startFen: game.start_fen, sans }, depth, ENGINE_NAME, setProgress, abort.current.signal);
+      const a = await analyzeGame(getAnalysisEngine(), { startFen: game.start_fen, sans, knownPlies }, depth, ENGINE_NAME, setProgress, abort.current.signal);
       setAnalysis(a);
       setPly(0);
       playSound('success');
@@ -172,7 +180,7 @@ export function ReviewClient({ id }: { id: string }) {
           {!analysis ? (
             <Panel className="p-4">
               <h1 className="text-lg font-bold">{game.white} contre {game.black}</h1>
-              <p className="text-sm text-muted">{game.opening ?? 'Ouverture non reconnue'} · {Math.ceil(sans.length / 2)} coups · {game.result}</p>
+              <p className="text-sm text-muted">{openingName ?? 'Ouverture non reconnue'} · {Math.ceil(sans.length / 2)} coups · {game.result}</p>
               {progress ? (
                 <div className="mt-4" aria-live="polite">
                   <p className="text-[15px] font-medium">{progress.phase === 'scan' ? `Analyse des positions : ${progress.done} sur ${progress.total}` : `Vérification des moments critiques : ${progress.done} sur ${progress.total}`}</p>
@@ -191,7 +199,7 @@ export function ReviewClient({ id }: { id: string }) {
               {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
             </Panel>
           ) : null}
-          {!analysis && <Scoresheet className="min-h-[220px] lg:min-h-[340px] lg:flex-1" players={{ white: game.white, black: game.black, meta: [game.opening, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />}
+          {!analysis && <Scoresheet className="min-h-[220px] lg:min-h-[340px] lg:flex-1" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />}
           {!analysis ? null : (
             <>
               <Panel className="p-4">
@@ -253,7 +261,8 @@ export function ReviewClient({ id }: { id: string }) {
                 </Panel>
               )}
 
-          <Scoresheet className="min-h-[220px] lg:min-h-[300px]" players={{ white: game.white, black: game.black, meta: [game.opening, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />
+          <Scoresheet className="min-h-[220px] lg:min-h-[300px]" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />
+              <OpeningTag opening={opening} />
               <GradeTable analysis={analysis} white={game.white} black={game.black} />
 
               {keys.length > 0 && (

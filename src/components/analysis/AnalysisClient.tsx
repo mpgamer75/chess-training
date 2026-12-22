@@ -17,6 +17,8 @@ import type { EngineLine } from '@/lib/engine/uci';
 import { cleanPgn, formatEval, fr, lineToWhite, START_FEN, terminalEval, tryMove } from '@/lib/chess';
 import { pvSans } from '@/lib/explain';
 import { soundForMove } from '@/lib/sound';
+import { useOpening } from '@/lib/client/useOpening';
+import { OpeningTag } from '@/components/game/OpeningTag';
 import { describeMove } from '@/lib/describe';
 
 export function AnalysisClient() {
@@ -151,6 +153,9 @@ export function AnalysisClient() {
     }
   };
 
+  const shownMoves = useMemo(() => moves.slice(0, ply), [moves, ply]);
+  const opening = useOpening(shownMoves, startFen);
+
   const top = lines[0];
   const evalW = (() => {
     const c = new Chess(liveFen);
@@ -218,6 +223,8 @@ export function AnalysisClient() {
               </div>
             )}
           </Panel>
+
+          <OpeningTag opening={opening} />
 
           {mate && <MatePath fen={liveFen} line={mate} onStep={(k, fs) => setPreview({ fens: fs, k, idx: 0 })} />}
 

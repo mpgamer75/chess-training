@@ -4,8 +4,9 @@ import SpotlightCard from '@/components/reactbits/SpotlightCard';
 import { useResolvedTheme } from '@/lib/client/settings';
 import { eloBand } from '@/components/ui/sections';
 import type { Bot } from '@/lib/bots';
+import type { BotRow } from '@/lib/stats';
 
-export function BotTile({ bot, selected, onSelect }: { bot: Bot; selected: boolean; onSelect: () => void }) {
+export function BotTile({ bot, selected, onSelect, record }: { bot: Bot; record?: BotRow | null; selected: boolean; onSelect: () => void }) {
   const theme = useResolvedTheme();
   const band = eloBand(bot.elo);
   return (
@@ -23,7 +24,7 @@ export function BotTile({ bot, selected, onSelect }: { bot: Bot; selected: boole
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{bot.name}</span>
-          <span className="block text-[12px] font-semibold condensed" style={{ color: band.ink }}>{band.label}</span>
+          <span className="block truncate text-[12px] font-semibold condensed" style={{ color: band.ink }}>{band.label}{record && <span className="font-medium text-muted tabular"> · {record.win} V · {record.draw} N · {record.loss} D</span>}</span>
         </span>
         <span className="text-[22px] leading-none font-bold tabular">{bot.elo}</span>
       </button>

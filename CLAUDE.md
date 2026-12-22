@@ -23,11 +23,13 @@ Ce fichier est lu par Claude Code à chaque session. Il dit ce que fait l'app, p
 
 | Route | Contenu |
 |---|---|
-| `/` | Accueil : revanche, bots à ton niveau, exercice du jour, leçon en cours, dernières parties. |
-| `/jouer` (`?bot=<id>&color=w\|b\|r&fen=`) | Partie contre 14 bots de 250 à 3190, pendule facultative, coach, indice, reprise, prémouvements, sauvegarde auto. Partie en cours gardée après chaque coup (`ee.ongoing.v1`) et proposée à la reprise. `?fen=` : partie depuis une position (boutons dans la revue et l'analyse). Sans `color`, les raccourcis reprennent la couleur et la cadence de la dernière partie. |
+| `/` | Accueil : reprise de la partie en cours, partie à ton niveau, système à apprendre, revanche, bots à ton niveau, exercice du jour, leçon en cours, dernières parties. |
+| `/jouer` (`?bot=<id>&color=w\|b\|r&fen=&ouverture=<ref>&reprendre=1`) | Partie contre 14 bots de 250 à 3190 ou un bot sur mesure (`custom-<elo>`), ouverture à travailler (`guide:londres` ou id de `OPENINGS`), nom de l'ouverture en direct, proposition de nulle, pendule facultative, coach, indice, reprise, prémouvements, sauvegarde auto. Partie en cours gardée après chaque coup (`ee.ongoing.v1`) et proposée à la reprise. `?fen=` : partie depuis une position (boutons dans la revue et l'analyse). Sans `color`, les raccourcis reprennent la couleur et la cadence de la dernière partie. |
 | `/cours`, `/cours/[id]` | Leçons interactives par unités (bases, ouverture, tactique, stratégie, finales), progression. |
 | `/exercices` (`?id=`, `?mode=erreurs`) | Exercices classés (tactiques + puzzles des leçons + motifs de mat), classement façon chess.com, série. Mode « Mes erreurs » : les erreurs, gaffes et occasions manquées de mes parties analysées, revues en répétition espacée (1, 3, 7, 21 jours, `ee.mistakes.v1`). |
-| `/ouvertures`, `/ouvertures/[id]` | 28 lignes commentées, mode « Rejoue la ligne ». |
+| `/ouvertures`, `/ouvertures/[id]` | 11 systèmes, 28 lignes commentées, recherche, mode « Rejoue la ligne ». |
+| `/ouvertures/systemes/[id]`, `/ouvertures/systemes/[id]/[chapitre]` | Guide d'un système (Londres, Jobava, Colle, Zukertort, Stonewall, Torre, attaque est-indienne, est-indien, Caro-Kann, scandinave, Stonewall hollandais) : pièces à placer, plans, réponses adverses, pièges. |
+| `/ouvertures/explorer` (`?coups=d4_d5_Bf4`, `?q=`) | Joue des coups, l'app nomme l'ouverture et propose les suites ; recherche dans 3 300 noms. |
 | `/mats`, `/mats/[id]` | 16 mats construits depuis le premier coup (construction, à toi, reconnaître) et 15 motifs. |
 | `/parties`, `/parties/[id]` | 6 parties célèbres commentées, mode « Devine le coup ». |
 | `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN ou depuis chess.com / Lichess par pseudo, revue complète façon chess.com. |
@@ -47,12 +49,14 @@ src/
     globals.css           jetons « Feuille de partie », styles de l'échiquier
     layout.tsx            coque, police Archivo, script de thème signé par le nonce
   proxy.ts                CSP à nonce par requête (Next 16 : proxy = ancien middleware)
-  content/                contenu d'échecs typé (types.ts) : openings, lessons, tactics, mates, constructs, games, exercises
+  content/                contenu d'échecs typé (types.ts) : guides (systèmes), eco/ (noms d'ouvertures, généré), openings, lessons, tactics, mates, constructs, games, exercises
   lib/
     engine/uci.ts         Engine : file de recherche UCI unique, transport injectable (Worker ou Node)
     engine/browser.ts     deux workers : getEngine() (bots, coach rapide), getAnalysisEngine() (revue, analyse)
     bots.ts               bots calibrés, pickBotMove()
     review.ts             classification des coups, précision, analyzeGame(), moments clés, perf estimée
+    openingBook.ts        noms d'ouvertures par position (chargé à la demande), openingLinks.ts : nom vers guide ou ligne
+    lineBook.ts           répertoire consulté par position : bots et entraînement d'une ouverture
     explain.ts, describe.ts  explications en français
     chess.ts              notation française, FEN de référence, winp, matériel, PGN
     stats.ts, gameFacts.ts   statistiques pures (testées)
@@ -98,9 +102,17 @@ node scripts/shots.mjs /route nom [--dark]   # captures desktop + mobile dans .i
 
 Après chaque modification : `npm run typecheck && npm run lint && npm test`, puis vérifier à l'œil (captures) et `npm run test:e2e` pour ce qui touche l'échiquier ou la revue.
 
+## Noms d'ouvertures
+
+- Source : `data/eco/*.tsv` (lichess-org/chess-openings, CC0, non modifié). `node scripts/build-eco.mjs` traduit et écrit `src/content/eco/book.json` et `lines.json` ; ne pas les modifier à la main. `--check` liste les mots restés en anglais.
+- Le nom est retrouvé **par position** : la dernière position nommée de la partie gagne, les transpositions comptent. Les variantes Londres, Colle et Torre sont regroupées sous leur système. Format « Famille : variante » ; les statistiques regroupent par famille.
+- `/revue/[id]` recalcule le nom depuis les coups, car les anciennes parties portent parfois un nom faux en base.
+- Théorie : une position du livre compte comme « Théorie » seulement si le coup perd moins de 5 points (le recueil contient aussi de mauvaises ouvertures).
+
 ## Règles pour le contenu d'échecs (`src/content/`)
 
 - **Tout coup ajouté doit passer `npm test`.** `content.test.ts` rejoue chaque ligne ; `puzzles.engine.test.ts` vérifie avec Stockfish 19 que le premier coup de chaque exercice est le seul gagnant (sauf `accept` ou mat), que chaque coup du joueur est le meilleur et que chaque réponse adverse est la meilleure défense. Ne jamais écrire une suite de coups de mémoire sans la faire valider.
+- Guides (`guides.ts`) : `guides.engine.test.ts` vérifie à profondeur 14 que le camp qui apprend ne perd jamais 7,5 points sur un coup et ne finit pas sous -1, qu'un `piege` gagne vraiment et qu'un chapitre `eviter` perd vraiment. `notes` y est indexé par demi-coup de `moves`, sans compter `pre`.
 - Une position qui illustre un principe sans tactique unique (« développe une pièce ») est une étape `quiz`, pas un `puzzle`.
 - `notes` est indexé par **demi-coup, en partant de 0** : la note `4` s'affiche après `moves[4]`.
 - Positions de référence : `start`, `GAME:<id>:<n>`, `OPEN:<id>:<n>`, `OPEN0:<coups>` (`resolveFen`).
@@ -123,7 +135,11 @@ Après chaque modification : `npm run typecheck && npm run lint && npm test`, pu
 - De 1320 à 3190 : `UCI_LimitStrength` + `UCI_Elo` de Stockfish (calibration de l'équipe Stockfish). Temps de réflexion 0,7 à 1,5 s.
 - Sous 1320 : joueur simulé (`weakParams`, `weakMove`) : recherche courte en MultiPV, choix pondéré par la perte (softmax), et **fautes humaines** (`humanMove`) dont la fréquence (`mistake`) baisse avec l'Elo. Une faute humaine n'est jamais un coup au hasard : le bot joue le coup qui lui rapporte le plus tout de suite (mat, prise, promotion, échec, développement, centre) sans regarder la réponse adverse, sauf s'il fait attention (`care`, qui monte avec l'Elo). Il prend donc les pièces offertes et voit les mats en un, mais laisse des pièces en prise, comme un débutant.
 - Calibration de décembre 2026, demandée « un peu plus fort » que la version à coups au hasard : `tests/ladder/versus-old.test.ts` (nouveau contre ancien au même Elo, 24 parties) donne 62 à 69 % (250 : 15/24, 1200 : 16,5/24). `tests/ladder/bot-ladder.test.ts` (16 parties par paire) : Inès bat Léo 11,5/16, Hugo bat Inès 11/16, Camille bat Hugo 9,5/16, Mathis bat Camille 14/16, Chloé bat Mathis 15/16, Antoine (Stockfish 1400) bat Chloé 15/16. Ancrage contre Stockfish UCI_Elo 1320 à 700 ms (`tests/ladder/anchor.test.ts`, `SIM_ELO=1320`, 16 parties) : le point 1320 marque 10/16 (l'ancien 5/10), le point 1200 7,5/16 (l'ancien 4/10). Une première version trop forte (+250 à +450 points, Chloé battait Antoine) a été corrigée grâce à ces tests. Petits échantillons : un ordre vérifié et un ancrage approximatif, pas une mesure fine.
-- Ouvertures préférées par bot (`book`), temps « humain » d'au moins 0,75 s.
+- Ouvertures préférées par bot (`book` : ids de `OPENINGS` ou `guide:<id>`), suivies par position. Temps « humain » d'au moins 0,75 s, réduit seulement quand il reste moins de 45 s à la pendule.
+- **Historique :** `pickBotMove` transmet les coups joués (`history`) : sans eux Stockfish ne voit pas les répétitions.
+- **Bot sur mesure :** `custom-<elo>` (250 à 3190), mêmes réglages interpolés que les autres.
+- **Nulle :** `acceptsDraw` (pur, testé) : jamais avant le 10e coup, oui si le bot est moins bien, ou si c'est égal après 30 coups.
+- **Niveau estimé :** `playerRating`, Elo le plus vraisemblable sur les 30 dernières parties contre des bots (au moins 3).
 - `tests/ladder/strength.test.ts` : chaque bot joue contre lui-même avec ses réglages réels, puis la revue de l'app (profondeur 12) donne sa précision et sa « performance estimée ». Mesure de décembre 2026, avant les fautes humaines (4 parties par bot) : performance au-dessus de l'Elo affiché à tous les niveaux (Léo 250 → 825, Mathis 1000 → 1425, Sofia 1600 → 2025, Élise 2500 → 2525). L'auto-jeu gonfle la précision : c'est un repère, pas une preuve.
 
 ## Comportements chess.com à conserver
@@ -162,12 +178,12 @@ Direction « Feuille de partie » (voir DESIGN.md et `.impeccable/surfaces/`). P
 ## Pièges connus
 
 - `public/engine/` est généré par `npm install` ; si le moteur ne démarre pas en local, lancer `npm run engine:copy`.
+- Si le Chromium de Playwright n'est pas installé : `PW_CHROMIUM=/chemin/vers/chromium npm run test:e2e` (aussi pour `scripts/shots.mjs`).
 - Git Bash réécrit les chemins `/route` passés à node : préfixer par `MSYS_NO_PATHCONV=1`.
 - `usePuzzle` repart de zéro quand le tableau `solution` change d'identité : passer des tableaux stables (ceux du contenu).
 - Les règles `react-hooks` de React 19 interdisent de lire une ref pendant le rendu : le contrôleur de partie publie un instantané (`snap`).
 
 ## Pistes suivantes
 
-- Import direct des parties chess.com via leur API publique, depuis une route serveur.
 - Synchroniser la progression des leçons dans Neon (demande une table créée par le propriétaire).
-- Pendule « Fischer » pour le bot plus fine, et parties à partir d'une position.
+- Pendule « Fischer » pour le bot plus fine.

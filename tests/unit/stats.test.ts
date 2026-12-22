@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { botTable, summary, myGrades, openingTable, accuracySeries } from '@/lib/stats';
 import { softmaxPick, weakParams, bookMove, BOTS, thinkTime, humanMove } from '@/lib/bots';
+import { acceptsDraw, customBot, findBot, pickBotMove } from '@/lib/bots';
+import { findStudy, LineBook, repertoireLines } from '@/lib/lineBook';
+import { playSans, START_FEN } from '@/lib/chess';
+import { playerRating } from '@/lib/stats';
+import type { Engine, SearchOptions } from '@/lib/engine/uci';
 import type { GameSummary } from '@/lib/client/store';
 
 const g = (o: Partial<GameSummary>): GameSummary => ({
@@ -28,7 +33,22 @@ describe('statistiques', () => {
   it('résumé et niveau estimé', () => {
     const s = summary(games);
     expect(s).toMatchObject({ games: 6, win: 2, draw: 1, loss: 2, scorePct: 50, analyzed: 5 });
-    expect(s.level).toBe(1000); // 50 % sur 3 parties contre le bot 1000
+    expect(s.level).toBeGreaterThan(1000);
+    expect(s.level).toBeLessThan(1250); // 2,5 sur 5 contre une moyenne de 1120
+  });
+  it('Elo estimé : égal au bot à 50 %, borné si tout est gagné, absent sous 3 parties', () => {
+    const at = (result: string) => g({ result: result as GameSummary['result'] });
+    expect(playerRating([at('1-0'), at('0-1')])).toBeNull();
+    expect(playerRating([at('1-0'), at('0-1'), at('1/2-1/2')])).toBe(1000);
+    const wins = playerRating(Array.from({ length: 5 }, () => at('1-0')))!;
+    expect(wins).toBeGreaterThan(1200);
+    expect(wins).toBeLessThan(1600);
+    expect(playerRating(Array.from({ length: 5 }, () => at('0-1')))!).toBeLessThan(800);
+  });
+  it('ouvertures regroupées par famille', () => {
+    const t = openingTable([g({ opening: 'Défense sicilienne : variante Najdorf' }), g({ opening: 'Défense sicilienne : dragon' }), g({ opening: 'Défense sicilienne' })]);
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ name: 'Défense sicilienne', games: 3 });
   });
   it('notes de mes coups seulement', () => {
     const r = myGrades(games);
@@ -83,8 +103,40 @@ describe('bots', () => {
   });
   it('livre d\'ouverture', () => {
     const chloe = BOTS.find((b) => b.id === 'chloe')!;
-    expect(bookMove(chloe, [], 'w', 0)).toBe('e4');
-    expect(bookMove(chloe, ['d4'], 'b', 0)).toBeNull();
+    expect(bookMove(chloe, START_FEN, 0)).toBe('e4');
+    expect(bookMove(chloe, playSans(START_FEN, ['h4']).fen(), 0)).toBeNull();
+  });
+  it('le répertoire suit les transpositions', () => {
+    const lb = new LineBook(repertoireLines(['guide:londres']));
+    expect(lb.moves(START_FEN)).toEqual(['d4']);
+    // 1.d4 Cf6 2.Ff4 d5 3.e3 : même position que 1.d4 d5 2.Ff4 Cf6 3.e3.
+    expect(lb.moves(playSans(START_FEN, ['d4', 'Nf6', 'Bf4', 'd5', 'e3']).fen())).toContain('e6');
+    expect(findStudy('guide:londres')).toMatchObject({ side: 'w', name: 'Système de Londres' });
+    expect(findStudy('guide:nimporte')).toBeNull();
+  });
+  it('tous les répertoires des bots existent', () => {
+    for (const b of BOTS) for (const r of [...(b.book?.w ?? []), ...(b.book?.b ?? [])]) expect(repertoireLines([r]).length, `${b.id} ${r}`).toBeGreaterThan(0);
+  });
+  it('bot sur mesure : Elo borné, retrouvé par son identifiant', () => {
+    expect(findBot('custom-1350').elo).toBe(1350);
+    expect(findBot('custom-9999').elo).toBe(3190);
+    expect(customBot(10).elo).toBe(250);
+  });
+  it('nulle : refusée tôt ou si le bot est mieux, acceptée s\'il est moins bien', () => {
+    expect(acceptsDraw(-500, 10)).toBe(false);
+    expect(acceptsDraw(-120, 30)).toBe(true);
+    expect(acceptsDraw(0, 30)).toBe(false);
+    expect(acceptsDraw(0, 70)).toBe(true);
+    expect(acceptsDraw(200, 90)).toBe(false);
+  });
+  it('le bot transmet l\'historique et réduit son temps en zeitnot', async () => {
+    let seen: SearchOptions = {};
+    const fake = { search: async (_: string, o: SearchOptions) => { seen = o; return { best: 'a2a3', lines: [], depth: 1 }; } } as unknown as Engine;
+    const history = { fen: START_FEN, moves: ['h2h4', 'h7h5'] };
+    await pickBotMove(fake, playSans(START_FEN, ['h4', 'h5']).fen(), ['h4', 'h5'], findBot('custom-1500'), () => 0.5, { history, clockMs: 4000 });
+    expect(seen.history).toEqual(history);
+    expect(seen.movetime).toBe(100);
+    expect(thinkTime(1500, 30, 1, 4000)).toBeLessThanOrEqual(120);
   });
   it('temps de réflexion jamais sous 750 ms', () => {
     for (const b of BOTS) for (const r of [0, 0.5, 1]) expect(thinkTime(b.elo, 1, r)).toBeGreaterThanOrEqual(750);
