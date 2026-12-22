@@ -24,6 +24,42 @@ export interface Opening {
   notes: Record<string, string>;
 }
 
+/* ---------- Guides des systèmes d'ouverture ---------- */
+
+export interface GuideChapter {
+  id: string;
+  /** montage, plan, variante : jouables à l'entraînement. piege : gagne. eviter : perd. partie : partie modèle. */
+  kind: 'montage' | 'plan' | 'variante' | 'piege' | 'eviter' | 'partie';
+  title: string;
+  /** Coups joués avant le chapitre : la position de départ affichée. */
+  pre?: string;
+  moves: string;
+  intro: string[];
+  /** Indexé par demi-coup de `moves`, en partant de 0. */
+  notes: Record<string, string>;
+  /** Flèches montrées avant le premier coup. */
+  arrows?: Arrow[];
+  result?: string;
+}
+
+export interface OpeningGuide {
+  id: string;
+  name: string;
+  side: Color;
+  eco: string;
+  level: 'Débutant' | 'Intermédiaire';
+  /** Ligne correspondante de OPENINGS, s'il y en a une. */
+  opening?: string;
+  tagline: string;
+  idea: string;
+  strengths: string[];
+  weaknesses: string[];
+  /** Les pièces à placer, dans l'ordre. */
+  setup: { piece: string; why: string }[];
+  mistakes: string[];
+  chapters: GuideChapter[];
+}
+
 export interface MatePattern {
   id: string;
   name: string;

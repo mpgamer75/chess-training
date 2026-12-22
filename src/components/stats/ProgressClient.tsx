@@ -15,6 +15,7 @@ import { useProgress } from '@/lib/client/progress';
 import { LESSONS } from '@/content/lessons';
 import { BOTS } from '@/lib/bots';
 import { OPENINGS } from '@/content/openings';
+import { guideFor } from '@/lib/openingLinks';
 import { Panel } from '@/components/ui/controls';
 
 export function ProgressClient() {
@@ -44,7 +45,7 @@ export function ProgressClient() {
         <Fig label="Parties" value={<CountUp to={s.games} duration={0.9} />} sub={`${s.win} V · ${s.draw} N · ${s.loss} D`} />
         <Fig label="Score" value={s.scorePct != null ? <><CountUp to={s.scorePct} duration={0.9} /> %</> : '-'} sub="victoire 1, nulle ½" />
         <Fig label="Précision récente" value={s.recentAcc != null ? <><CountUp to={s.recentAcc} decimals={1} duration={1.1} /> %</> : '-'} sub="20 dernières analysées" />
-        <Fig label="Niveau estimé" value={s.level ?? '-'} sub={s.level ? 'score ≥ 50 % sur 3 parties' : 'joue 3 parties contre un bot'} />
+        <Fig label="Niveau estimé" value={s.level ?? '-'} sub={s.level ? '30 dernières parties contre les bots' : 'joue 3 parties contre un bot'} />
         <Fig label="Classement exercices" value={<CountUp to={progress.puzzleRating} duration={1} />} sub={`${lessonsDone} leçon${lessonsDone > 1 ? 's' : ''} terminée${lessonsDone > 1 ? 's' : ''}`} />
       </dl>
 
@@ -106,7 +107,7 @@ export function ProgressClient() {
           <Panel className="overflow-hidden">
             <div className="p-4 pb-2">
               <h2 className="font-semibold">Ouvertures</h2>
-              <p className="text-sm text-muted">Tes résultats selon l&apos;ouverture reconnue.</p>
+              <p className="text-sm text-muted">Tes résultats par famille d&apos;ouvertures.</p>
             </div>
             {openings.length ? (
               <table className="w-full text-[15px]">
@@ -119,10 +120,11 @@ export function ProgressClient() {
                 </thead>
                 <tbody>
                   {openings.map((o) => {
-                    const known = OPENINGS.find((x) => x.name === o.name);
+                    const line = OPENINGS.find((x) => x.name === o.name);
+                    const href = guideFor(o.name)?.href ?? (line ? `/ouvertures/${line.id}` : `/ouvertures/explorer?q=${encodeURIComponent(o.name)}`);
                     return (
                       <tr key={o.name} className="border-b border-rule last:border-0">
-                        <th scope="row" className="max-w-0 truncate px-4 py-2 text-left font-medium">{known ? <Link href={`/ouvertures/${known.id}`} className="hover:text-ink hover:underline">{o.name}</Link> : o.name}</th>
+                        <th scope="row" className="max-w-0 truncate px-4 py-2 text-left font-medium"><Link href={href} className="hover:text-ink hover:underline">{o.name}</Link></th>
                         <td className="px-2 py-2 text-right tabular">{o.games}</td>
                         <td className={`px-4 py-2 text-right font-semibold tabular ${o.score < 40 ? 'text-danger' : ''}`}>{o.score} %</td>
                       </tr>

@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop, MagnifyingGlass } from '@phosphor-icons/react';
 import { getStore, type GameStore, type GameSummary } from '@/lib/client/store';
-import { dedupKey, pgnToGame, SITE_LABEL, timeClassLabel, type FoundGame, type ImportSite } from '@/lib/importGames';
+import { dedupKey, pgnToGame, withOpening, SITE_LABEL, timeClassLabel, type FoundGame, type ImportSite } from '@/lib/importGames';
 import { Button, Panel, Segmented } from '@/components/ui/controls';
 import { botElo, formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
 
@@ -154,7 +154,7 @@ function ImportPanel({ onDone, onCancel }: { onDone: (id: string) => void; onCan
     setBusy(true);
     try {
       const store = await getStore();
-      onDone(await store.create(parsed.game));
+      onDone(await store.create(await withOpening(parsed.game)));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -274,7 +274,7 @@ function SiteImportPanel({ known, onImported, onCancel }: { known: GameSummary[]
         if (!picked.has(g.id) || g.dup) continue;
         const p = pgnToGame(g.pgn, g.playerColor);
         if (!p.ok) continue;
-        await store.create(p.game);
+        await store.create(await withOpening(p.game));
         n++;
         setFound((l) => l?.map((x) => (x.id === g.id ? { ...x, dup: true } : x)) ?? null);
       }

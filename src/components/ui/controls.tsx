@@ -24,11 +24,22 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
 });
 
 export function Segmented<T extends string | number>({ value, options, onChange, label, className = '' }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string; className?: string }) {
+  // Groupe de boutons radio : une seule tabulation, puis les flèches changent le choix.
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = (options.findIndex((o) => o.value === value) + d + options.length) % options.length;
+    onChange(options[i].value);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')[i]?.focus();
+  };
+  const none = !options.some((o) => o.value === value);
   return (
-    <div role="radiogroup" aria-label={label} className={`inline-flex rounded-md border border-rule-strong bg-sheet-2 p-0.5 ${className}`}>
-      {options.map((o) => (
-        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`h-9 min-w-11 flex-1 rounded-[4px] px-3 text-sm font-semibold whitespace-nowrap transition-colors ${o.value === value ? 'bg-sheet text-ink ring-1 ring-rule-strong' : 'text-muted hover:text-text'}`}>
+    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`inline-flex rounded-md border border-rule-strong bg-sheet-2 p-0.5 ${className}`}>
+      {options.map((o, i) => (
+        <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value || (none && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
+          className={`h-10 min-w-11 flex-[1_0_auto] rounded-[4px] px-3 text-sm font-semibold whitespace-nowrap transition-colors ${o.value === value ? 'bg-sheet text-ink ring-1 ring-rule-strong' : 'text-muted hover:text-text'}`}>
           {o.label}
         </button>
       ))}

@@ -34,6 +34,8 @@ export interface SearchOptions {
   movetime?: number;
   nodes?: number;
   multipv?: number;
+  /** Coups joués (UCI) depuis une position : le moteur voit alors les répétitions. `fen` reste la position à chercher. */
+  history?: { fen: string; moves: string[] };
   /** Force limitée (UCI_LimitStrength). null = pleine force. Stockfish accepte 1320 à 3190. */
   elo?: number | null;
   /** Skill Level 0 à 20 (ignoré si elo est donné). */
@@ -190,7 +192,7 @@ export class Engine {
       this.setOption('UCI_LimitStrength', 'false');
       this.setOption('Skill Level', String(o.skill ?? 20));
     }
-    this.transport.send(`position fen ${job.fen}`);
+    this.transport.send(o.history?.moves.length ? `position fen ${o.history.fen} moves ${o.history.moves.join(' ')}` : `position fen ${job.fen}`);
     const go = ['go'];
     if (o.depth) go.push('depth', String(o.depth));
     if (o.movetime) go.push('movetime', String(o.movetime));

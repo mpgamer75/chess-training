@@ -7,9 +7,9 @@
 //   sans regarder la réponse adverse. Il prend les pièces offertes et voit les mats en un, mais laisse des pièces en prise.
 //   Ces paramètres sont vérifiés par tests/ladder (npm run test:ladder) : chaque bot doit battre le précédent.
 import { Chess, type Square } from 'chess.js';
-import type { Engine, EngineLine } from './engine/uci';
-import { OPENINGS } from '@/content/openings';
-import { MATE_SCORE, moveToUci, tryMove } from './chess';
+import type { Engine, EngineLine, SearchOptions } from './engine/uci';
+import { LineBook, repertoireLines } from './lineBook';
+import { MATE_SCORE, moveToUci, tryMove, turnOf } from './chess';
 
 export interface Bot {
   id: string;
@@ -17,7 +17,7 @@ export interface Bot {
   elo: number;
   /** Une phrase sur sa façon de jouer. */
   style: string;
-  /** Ouvertures préférées (ids de OPENINGS) quand il a les Blancs, puis les Noirs. */
+  /** Répertoire avec les Blancs, puis les Noirs : lignes de OPENINGS ou guides (« guide:londres »). */
   book?: { w?: string[]; b?: string[] };
   /** Initiales affichées dans l'avatar. */
   initials: string;
@@ -29,11 +29,11 @@ export const BOTS: Bot[] = [
   { id: 'leo', name: 'Léo', elo: 250, initials: 'L', hue: 205, style: "Vient d'apprendre la marche des pièces. Laisse souvent des pièces en prise." },
   { id: 'ines', name: 'Inès', elo: 400, initials: 'I', hue: 340, style: 'Attaque tout ce qui bouge, oublie parfois de défendre.' },
   { id: 'hugo', name: 'Hugo', elo: 600, initials: 'H', hue: 25, style: 'Connaît le coup du berger et aime sortir sa dame tôt.', book: { w: ['berger'] } },
-  { id: 'camille', name: 'Camille', elo: 800, initials: 'C', hue: 160, style: 'Développe ses pièces, mais rate encore des fourchettes.', book: { w: ['italienne'], b: ['scandinave'] } },
-  { id: 'mathis', name: 'Mathis', elo: 1000, initials: 'M', hue: 265, style: 'Joueur de club débutant : solide dans l\'ouverture, fragile en finale.', book: { w: ['italienne', 'londres'], b: ['francaise', 'gdr'] } },
-  { id: 'chloe', name: 'Chloé', elo: 1200, initials: 'C', hue: 300, style: 'Tactique et rapide. Elle punit les pièces non défendues.', book: { w: ['ecossaise', 'evans'], b: ['sicdragon', 'scandinave'] } },
+  { id: 'camille', name: 'Camille', elo: 800, initials: 'C', hue: 160, style: 'Développe ses pièces, mais rate encore des fourchettes.', book: { w: ['italienne', 'guide:colle'], b: ['scandinave'] } },
+  { id: 'mathis', name: 'Mathis', elo: 1000, initials: 'M', hue: 265, style: 'Joueur de club débutant : solide dans l\'ouverture, fragile en finale.', book: { w: ['italienne', 'guide:londres'], b: ['francaise', 'gdr', 'guide:scandinave'] } },
+  { id: 'chloe', name: 'Chloé', elo: 1200, initials: 'C', hue: 300, style: 'Tactique et rapide. Elle punit les pièces non défendues.', book: { w: ['ecossaise', 'evans'], b: ['sicdragon', 'guide:est-indien'] } },
   { id: 'antoine', name: 'Antoine', elo: 1400, initials: 'A', hue: 45, style: 'Joue les gambits et cherche l\'attaque sur le roi.', book: { w: ['roi', 'danois', 'morra'], b: ['budapest', 'sicdragon'] } },
-  { id: 'sofia', name: 'Sofia', elo: 1600, initials: 'S', hue: 190, style: 'Positionnelle, patiente, très bonne en finale de tours.', book: { w: ['gdr', 'anglaise'], b: ['carokann', 'slave'] } },
+  { id: 'sofia', name: 'Sofia', elo: 1600, initials: 'S', hue: 190, style: 'Positionnelle, patiente, très bonne en finale de tours.', book: { w: ['gdr', 'anglaise', 'guide:attaque-est-indienne'], b: ['guide:caro-kann', 'slave'] } },
   { id: 'julien', name: 'Julien', elo: 1800, initials: 'J', hue: 120, style: 'Fort joueur de club. Prépare ses ouvertures en profondeur.', book: { w: ['espagnole'], b: ['sicnajdorf', 'nimzo'] } },
   { id: 'margaux', name: 'Margaux', elo: 2000, initials: 'M', hue: 0, style: 'Niveau expert. Calcule juste et convertit ses avantages.', book: { w: ['espagnole', 'gdr'], b: ['berlinoise', 'estind'] } },
   { id: 'yanis', name: 'Yanis', elo: 2200, initials: 'Y', hue: 230, style: 'Niveau maître. Presque aucune erreur tactique.', book: { w: ['espagnole', 'anglaise'], b: ['sicnajdorf', 'nimzo'] } },
@@ -42,7 +42,18 @@ export const BOTS: Bot[] = [
   { id: 'sfmax', name: 'Stockfish 19', elo: 3190, initials: 'SF', hue: 215, style: 'La force maximale autorisée par Stockfish en mode limité (3190).' },
 ];
 
-export const findBot = (id: string) => BOTS.find((b) => b.id === id) ?? BOTS[4];
+export const CUSTOM_MIN = 250;
+export const CUSTOM_MAX = 3190;
+/** Bot sur mesure : n'importe quel Elo entre 250 et 3190, avec les mêmes réglages que les autres. */
+export function customBot(elo: number): Bot {
+  const e = Math.round(Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, elo)));
+  return { id: `custom-${e}`, name: 'Bot sur mesure', elo: e, initials: 'SM', hue: 215, style: 'Joue exactement à la force que tu choisis, sans ouverture préférée.' };
+}
+export const isCustom = (id: string) => id.startsWith('custom-');
+export function findBot(id: string): Bot {
+  const m = id.match(/^custom-(\d{2,4})$/);
+  return m ? customBot(+m[1]) : (BOTS.find((b) => b.id === id) ?? BOTS[4]);
+}
 
 export interface WeakParams {
   depth: number;
@@ -149,13 +160,13 @@ export function humanMove(fen: string, p: Pick<WeakParams, 'noise' | 'care'>, rn
 }
 
 /** Coup du joueur simulé (sous 1320) : faute humaine ou choix pondéré parmi les meilleurs coups de Stockfish. */
-export async function weakMove(engine: Engine, fen: string, p: WeakParams, rng: () => number = Math.random): Promise<string | null> {
+export async function weakMove(engine: Engine, fen: string, p: WeakParams, rng: () => number = Math.random, history?: SearchOptions['history']): Promise<string | null> {
   const c = new Chess(fen);
   const legal = c.moves({ verbose: true });
   if (!legal.length) return null;
   // La faute humaine trouve quand même les mats en un et les prises gratuites, comme un vrai débutant.
   if (rng() < p.mistake) return humanMove(fen, p, rng);
-  const r = await engine.search(fen, { depth: p.depth, multipv: Math.min(p.multipv, legal.length), skill: 20 });
+  const r = await engine.search(fen, { depth: p.depth, multipv: Math.min(p.multipv, legal.length), skill: 20, history });
   return softmaxPick(r.lines, p.temperature, rng()) ?? r.best ?? moveToUci(legal[0]);
 }
 
@@ -176,43 +187,65 @@ export function softmaxPick(lines: EngineLine[], temperature: number, rnd: numbe
   return ok[ok.length - 1].pv[0];
 }
 
-/** Coup de livre si la partie suit encore une des ouvertures préférées du bot. */
-export function bookMove(bot: Bot, sans: string[], color: 'w' | 'b', rnd: number): string | null {
-  const prefs = bot.book?.[color] ?? [];
-  const lines = OPENINGS.filter((o) => prefs.includes(o.id)).map((o) => o.moves.split(' '));
-  const candidates = new Set<string>();
-  for (const mv of lines) {
-    if (mv.length <= sans.length) continue;
-    if (sans.every((s, i) => mv[i] === s)) candidates.add(mv[sans.length]);
-  }
-  const arr = [...candidates];
-  return arr.length ? arr[Math.floor(rnd * arr.length)] : null;
+const books = new Map<string, LineBook>();
+function repertoire(refs: string[]): LineBook {
+  const k = refs.join(',');
+  let b = books.get(k);
+  if (!b) books.set(k, (b = new LineBook(repertoireLines(refs))));
+  return b;
 }
 
-/** Temps de réflexion « humain » en millisecondes (au moins 750 ms : l'ancienne version était jugée trop rapide). */
-export function thinkTime(elo: number, legalCount: number, rnd: number): number {
+/** Coup de répertoire si la position s'y trouve encore (transpositions comprises). */
+export function bookMove(bot: Bot, fen: string, rnd: number): string | null {
+  const refs = bot.book?.[turnOf(fen)] ?? [];
+  return refs.length ? repertoire(refs).pick(fen, rnd) : null;
+}
+
+/**
+ * Temps de réflexion « humain » en millisecondes (au moins 750 ms : l'ancienne version était jugée trop rapide).
+ * Avec une pendule, le bot accélère quand il lui reste peu de temps, comme un joueur en zeitnot.
+ */
+export function thinkTime(elo: number, legalCount: number, rnd: number, clockMs?: number | null): number {
   const base = elo < 1000 ? 900 : elo < 1800 ? 1200 : 1500;
   const busy = legalCount <= 2 ? 0.5 : 1;
-  return Math.round(Math.max(750, base * busy * (0.6 + rnd * 0.9)));
+  const t = Math.round(Math.max(750, base * busy * (0.6 + rnd * 0.9)));
+  return clockMs == null || clockMs > 45_000 ? t : Math.max(120, Math.min(t, Math.round(clockMs / 40)));
+}
+
+export interface PickOptions {
+  movetime?: number;
+  /** Position de départ et coups joués, pour que le bot voie les répétitions. */
+  history?: SearchOptions['history'];
+  /** Ouverture imposée (entraînement) : le bot suit ces lignes tant que la position s'y trouve. */
+  study?: string | null;
+  /** Temps restant à sa pendule. */
+  clockMs?: number | null;
 }
 
 /** Choisit le coup du bot (UCI). `rng` est injectable pour les tests. */
-export async function pickBotMove(engine: Engine, fen: string, sans: string[], bot: Bot, rng: () => number = Math.random, opts: { movetime?: number } = {}): Promise<string | null> {
+export async function pickBotMove(engine: Engine, fen: string, sans: string[], bot: Bot, rng: () => number = Math.random, opts: PickOptions = {}): Promise<string | null> {
   const c = new Chess(fen);
   const legal = c.moves({ verbose: true });
   if (!legal.length) return null;
-  const color = c.turn();
-  if (sans.length < 16 && bot.book) {
-    const san = bookMove(bot, sans, color, rng());
-    if (san) {
-      const m = tryMove(new Chess(fen), san);
-      if (m) return moveToUci(m);
-    }
-  }
+  const booked = opts.study ? repertoire([opts.study]).pick(fen, rng()) : null;
+  const san = booked ?? (sans.length < 16 ? bookMove(bot, fen, rng()) : null);
+  const m = san && tryMove(new Chess(fen), san);
+  if (m) return moveToUci(m);
   if (bot.elo >= 1320) {
-    const movetime = opts.movetime ?? (bot.elo >= 2600 ? 1500 : bot.elo >= 2000 ? 1000 : 700);
-    const r = await engine.search(fen, { movetime, elo: bot.elo >= 3190 ? 3190 : bot.elo, multipv: 1 });
+    const full = opts.movetime ?? (bot.elo >= 2600 ? 1500 : bot.elo >= 2000 ? 1000 : 700);
+    const movetime = opts.clockMs == null ? full : Math.max(60, Math.min(full, Math.round(opts.clockMs / 40)));
+    const r = await engine.search(fen, { movetime, elo: bot.elo, multipv: 1, history: opts.history });
     return r.best ?? moveToUci(legal[0]);
   }
-  return weakMove(engine, fen, weakParams(bot.elo), rng);
+  return weakMove(engine, fen, weakParams(bot.elo), rng, opts.history);
+}
+
+/**
+ * Le bot accepte-t-il la nulle ? `cp` : évaluation de son point de vue, `ply` : demi-coups joués.
+ * Il accepte s'il est moins bien, ou si la partie est équilibrée après 30 coups. Il refuse toujours avant le 10e coup.
+ */
+export function acceptsDraw(cp: number, ply: number): boolean {
+  if (ply < 20) return false;
+  if (cp <= -80) return true;
+  return ply >= 60 && cp <= 40;
 }

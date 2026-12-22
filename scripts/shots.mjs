@@ -6,7 +6,7 @@ const dark = flags.includes('--dark');
 const base = process.env.BASE ?? 'http://localhost:3100';
 const out = process.env.OUT ?? '.impeccable/review';
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
 const errors = [];
 for (const [label, vp] of [['wide', { width: 1920, height: 1080 }], ['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: label === 'mobile' ? 2 : 1, colorScheme: dark ? 'dark' : 'light', hasTouch: label === 'mobile', isMobile: label === 'mobile' });

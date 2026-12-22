@@ -21,7 +21,7 @@ test("l'abandon demande une confirmation", async ({ page }) => {
   await clickSquare(page, 'e2');
   await clickSquare(page, 'e4');
   await expect(sheet(page).getByRole('button')).toHaveCount(2, { timeout: 20_000 });
-  const tools = page.locator('button', { hasText: /^Abandonner$/ }).locator('visible=true');
+  const tools = page.locator('button', { hasText: /^Abandon$/ }).locator('visible=true');
   await tools.first().click();
   await expect(page.getByText('Tu as abandonné.')).toHaveCount(0);
   await page.locator('button', { hasText: /^Confirmer$/ }).locator('visible=true').first().click();

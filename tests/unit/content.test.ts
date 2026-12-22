@@ -8,6 +8,7 @@ import { CONSTRUCTS } from '@/content/constructs';
 import { LESSONS } from '@/content/lessons';
 import { resolveFen, START_FEN, tryMove } from '@/lib/chess';
 import { EXERCISES } from '@/content/exercises';
+import { GUIDES } from '@/content/guides';
 
 function line(fen: string, sans: string[], label: string, mustMate: boolean) {
   const c = new Chess(resolveFen(fen));
@@ -34,6 +35,22 @@ describe('ouvertures, parties, mats', () => {
     const pre = k.game ? GAMES.find((g) => g.id === k.game)!.moves.split(' ').slice(0, k.cut) : k.pre!.split(' ');
     line('start', [...pre, ...k.sol], k.id, true);
   });
+});
+
+describe('guides des systèmes', () => {
+  it('identifiants uniques et ligne d\'ouverture existante', () => {
+    expect(new Set(GUIDES.map((g) => g.id)).size).toBe(GUIDES.length);
+    for (const g of GUIDES) if (g.opening) expect(OPENINGS.some((o) => o.id === g.opening), g.id).toBe(true);
+  });
+  for (const g of GUIDES) {
+    it.each(g.chapters.map((c) => [c.id, c] as const))(`${g.id} : %s`, (_, c) => {
+      const moves = c.moves.split(' ');
+      line('start', [...(c.pre?.split(' ') ?? []), ...moves], `${g.id}/${c.id}`, c.moves.endsWith('#'));
+      for (const k of Object.keys(c.notes)) expect(Number(k), `${g.id}/${c.id} note ${k}`).toBeLessThan(moves.length);
+      for (const a of c.arrows ?? []) expect(SQ.test(a[0]) && SQ.test(a[1])).toBe(true);
+      expect(c.intro.length).toBeGreaterThan(0);
+    });
+  }
 });
 
 describe('leçons', () => {
@@ -87,7 +104,7 @@ describe('exercices', () => {
 
 describe('écriture', () => {
   it("aucun tiret cadratin ou demi-cadratin dans les textes", () => {
-    const all = JSON.stringify({ OPENINGS, GAMES, MATES, CONSTRUCTS, LESSONS, EXERCISES });
+    const all = JSON.stringify({ OPENINGS, GAMES, MATES, CONSTRUCTS, LESSONS, EXERCISES, GUIDES });
     expect(all.match(/[—–]/g)).toBeNull();
   });
   it('la position de départ est la position initiale', () => {

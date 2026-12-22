@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { OPENINGS } from '@/content/openings';
 import { LineViewer } from '@/components/learn/LineViewer';
@@ -16,10 +17,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <LineViewer
       key={o.id}
       title={o.name}
-      subtitle={o.eco}
+      subtitle={`Ouvertures, ${o.eco}`}
       moves={o.moves.split(' ')}
       notes={o.notes}
       side={o.side}
+      backHref="/ouvertures"
       trainLabel="Rejoue la ligne"
       trainDone="Tu connais la ligne. Rejoue-la demain pour la garder."
       intro={
@@ -31,6 +33,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <p className="text-sm text-muted">Avance coup par coup avec les flèches, ou lance la lecture.</p>
         </>
       }
+      footer={o.cat !== 'piege' && (
+        <Link href={`/jouer?ouverture=${o.id}`} className="inline-flex h-12 items-center justify-center rounded-md border border-rule-strong bg-sheet px-4 font-semibold hover:border-ink hover:text-ink">Jouer cette ouverture contre un bot</Link>
+      )}
     />
   );
 }

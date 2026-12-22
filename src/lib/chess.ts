@@ -145,18 +145,6 @@ export function bookPlies(sans: string[], startFen: string): number {
   return best;
 }
 
-/** Ouverture la plus longue qui correspond au début de la partie. */
-export function detectOpening(sans: string[]): string | null {
-  let best: { n: number; name: string } | null = null;
-  for (const o of OPENINGS) {
-    const mv = o.moves.split(' ');
-    let k = 0;
-    while (k < sans.length && k < mv.length && sans[k] === mv[k]) k++;
-    if (k >= 2 && (!best || k > best.n)) best = { n: k, name: o.name };
-  }
-  return best?.name ?? null;
-}
-
 /** Nettoie un PGN exporté de chess.com ou Lichess (horloges, variantes, NAG, « 1... »). */
 export function cleanPgn(t: string): string {
   t = t.replace(/\r\n?/g, '\n').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ').replace(/\$\d+/g, ' ');

@@ -30,6 +30,9 @@ Pour utiliser ta vraie base : `vercel env pull .env.local`.
 
 - **Jouer :** choisis un bot, ta couleur et une cadence. Le coach note chaque coup et propose le meilleur quand tu te trompes. La partie est enregistrée à la fin ; « Lancer la revue de partie » ouvre l'analyse complète.
 - **Flèches :** clic droit + glisser (rouge ; Maj vert, Alt bleu, Ctrl jaune). Clic droit simple : case marquée. Clic gauche : tout s'efface.
+- **Bot sur mesure et nulle :** règle l'Elo exact du bot, ou prends « À ton niveau ». Le bouton « Nulle » propose le partage : le bot accepte s'il est moins bien ou si la partie est équilibrée et longue.
+- **Systèmes :** Ouvertures, puis un système (Londres, Colle, Torre, Caro-Kann…). Lis les chapitres, rejoue-les de mémoire, puis « S'entraîner contre un bot » : il répond avec les défenses du guide.
+- **Nom des ouvertures :** affiché pendant la partie, dans la revue et l'analyse. L'explorateur cherche dans 3 300 noms.
 - **Prémouvements :** joue pendant que le bot réfléchit, plusieurs à la suite ; clic droit ou Échap pour annuler.
 - **Mes parties :** importe un PGN de chess.com ou Lichess, indique ta couleur, l'analyse démarre.
 - **Clavier :** ← → pour parcourir les coups.
@@ -37,3 +40,5 @@ Pour utiliser ta vraie base : `vercel env pull .env.local`.
 ## Licences
 
 Code : Apache 2.0. Stockfish 19 : GPL v3 (servi tel quel depuis `/engine`, voir `public/engine/COPYING.txt` et `public/STOCKFISH-COPYING.txt`). Pièces : jeu de Colin M. L. Burnett (Wikimedia Commons), utilisé sous licence BSD. chess.js : BSD-2.
+
+Noms d'ouvertures : recueil [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), traduit en français.
