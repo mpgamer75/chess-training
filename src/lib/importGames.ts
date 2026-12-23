@@ -136,15 +136,18 @@ export function pgnToGame(pgn: string, color: 'w' | 'b' | null): PgnToGame {
   const moves = c.history({ verbose: true });
   if (!moves.length) return { ok: false, error: 'Ce PGN ne contient aucun coup.' };
   const h = c.getHeaders();
+  // chess.js met « ? » quand l'en-tête manque.
+  const name = (v: string | undefined, def: string) => (v && !/^\?+$/.test(v.trim()) ? v : def).slice(0, 60);
+  const mate: GameResult = c.isCheckmate() ? (c.turn() === 'w' ? '0-1' : '1-0') : '*';
   return {
     ok: true,
     game: {
       source: 'import',
-      white: (h.White || 'Blancs').slice(0, 60),
-      black: (h.Black || 'Noirs').slice(0, 60),
+      white: name(h.White, 'Blancs'),
+      black: name(h.Black, 'Noirs'),
       player_color: color,
       level: null,
-      result: normResult(h.Result),
+      result: normResult(h.Result) === '*' ? mate : normResult(h.Result),
       termination: h.Termination?.slice(0, 30) ?? null,
       // Nom du site (souvent en anglais) en attendant : withOpening() met le nom français du livre.
       opening: h.Opening?.slice(0, 120) ?? null,
@@ -153,6 +156,132 @@ export function pgnToGame(pgn: string, color: 'w' | 'b' | null): PgnToGame {
       moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
     },
   };
+}
+
+/* ---------- Texte collé ou fichier : PGN (un ou plusieurs), FEN suivie de coups, suite de FEN ---------- */
+export const IMPORT_TEXT_MAX = 50;
+const FEN_START = /^\s*([pnbrqkPNBRQK1-8]+(?:\/[pnbrqkPNBRQK1-8]+){7})\s+([wb])\s+(-|[KQkq]{1,4})\s+(-|[a-h][36])(?:\s+(\d+)\s+(\d+)(?![.\d]))?(?=\s|$)/;
+
+/** FEN en tête d'un texte (compteurs facultatifs) et ce qui la suit. */
+function takeFen(text: string): { fen: string; rest: string } | null {
+  const m = text.match(FEN_START);
+  if (!m) return null;
+  return { fen: `${m[1]} ${m[2]} ${m[3]} ${m[4]} ${m[5] ?? 0} ${m[6] ?? 1}`, rest: text.slice(m[0].length).trim() };
+}
+
+/** Découpe un fichier de plusieurs parties : un en-tête après des coups ouvre une nouvelle partie. */
+export function splitPgn(text: string): string[] {
+  const out: string[][] = [[]];
+  let body = false;
+  for (const line of text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')) {
+    const header = /^\s*\[[A-Za-z0-9_]+\s+".*"\]\s*$/.test(line);
+    if (header && body) {
+      out.push([]);
+      body = false;
+    } else if (!header && line.trim()) body = true;
+    out[out.length - 1].push(line);
+  }
+  return out.map((l) => l.join('\n').trim()).filter(Boolean);
+}
+
+const FR_PIECE: Record<string, string> = { R: 'K', D: 'Q', T: 'R', F: 'B', C: 'N' };
+/** Coups en notation française (Cf3, Dxf7, e8=D) vers la notation anglaise des PGN. En-têtes intacts. */
+export function frenchToSan(pgn: string): string {
+  return pgn.split('\n').map((l) => (/^\s*\[/.test(l) ? l : l
+    .replace(/(^|[\s.])([RDTFC])(?=[a-h1-8x])/g, (_, a: string, p: string) => a + FR_PIECE[p])
+    .replace(/=?([DTFC])(?=[+#]?(\s|$))/g, (_, p: string) => `=${FR_PIECE[p]}`))).join('\n');
+}
+
+function readPgn(pgn: string, color: 'w' | 'b' | null): PgnToGame {
+  const r = pgnToGame(pgn, color);
+  if (r.ok) return r;
+  const fr = pgnToGame(frenchToSan(cleanPgn(pgn)), color);
+  return fr.ok ? fr : r;
+}
+
+/** Partie enregistrable à partir de coups joués sur l'échiquier. */
+export function gameFromMoves(startFen: string, sans: string[], info: { white?: string; black?: string; result?: GameResult; color?: 'w' | 'b' | null } = {}): NewGame {
+  const c = new Chess(startFen);
+  const moves = sans.map((s) => c.move(s));
+  const result: GameResult = c.isCheckmate() ? (c.turn() === 'w' ? '0-1' : '1-0') : c.isGameOver() ? '1/2-1/2' : (info.result ?? '*');
+  const white = (info.white || 'Blancs').slice(0, 60);
+  const black = (info.black || 'Noirs').slice(0, 60);
+  c.setHeader('White', white);
+  c.setHeader('Black', black);
+  c.setHeader('Result', result);
+  return {
+    source: 'import', white, black, player_color: info.color ?? null, level: null, result, termination: null, opening: null,
+    start_fen: new Chess(startFen).fen(), pgn: c.pgn().slice(0, 20000), moves: moves.map((m) => ({ san: m.san, uci: moveToUci(m) })),
+  };
+}
+
+/** Retrouve les coups entre des positions successives. */
+function gameFromFens(fens: string[], color: 'w' | 'b' | null): PgnToGame {
+  const c = new Chess(fens[0]);
+  const same = (a: string, b: string) => a.split(' ').slice(0, 2).join(' ') === b.split(' ').slice(0, 2).join(' ');
+  const sans: string[] = [];
+  for (let i = 1; i < fens.length; i++) {
+    if (same(fens[i], c.fen())) continue;
+    const m = c.moves({ verbose: true }).find((x) => same(x.after, fens[i]));
+    if (!m) return { ok: false, error: `Aucun coup légal ne mène de la position ${i} à la position ${i + 1}. Il faut une FEN après chaque coup, Blancs et Noirs.` };
+    c.move(m.san);
+    sans.push(m.san);
+  }
+  if (!sans.length) return { ok: false, error: 'Ces positions sont identiques : aucun coup à analyser.' };
+  return { ok: true, game: gameFromMoves(fens[0], sans, { color }) };
+}
+
+export type ParsedText =
+  | { kind: 'games'; games: NewGame[]; skipped: number }
+  | { kind: 'position'; fen: string }
+  | { kind: 'error'; error: string };
+
+const BAD_FEN = 'Cette FEN décrit une position impossible. Vérifie les huit rangées, les deux rois et le trait.';
+
+/** Lit tout ce qu'on peut coller : PGN, plusieurs PGN, FEN seule, FEN suivie de coups, ou une FEN par ligne. */
+export function parseGames(text: string, color: 'w' | 'b' | null): ParsedText {
+  const t = text.replace(/^\uFEFF/, '').trim();
+  if (!t) return { kind: 'error', error: 'Colle un PGN ou une FEN, ou choisis un fichier.' };
+  const head = takeFen(t);
+  if (head) {
+    try {
+      new Chess(head.fen);
+    } catch {
+      return { kind: 'error', error: BAD_FEN };
+    }
+    if (!head.rest) return { kind: 'position', fen: head.fen };
+    const lines = t.split(/\r?\n/).filter((l) => l.trim()).map(takeFen);
+    let r: PgnToGame;
+    if (lines.length > 1 && lines.every((l) => l && !l.rest)) {
+      try {
+        r = gameFromFens(lines.map((l) => l!.fen), color);
+      } catch {
+        return { kind: 'error', error: BAD_FEN };
+      }
+    } else r = readPgn(`[SetUp "1"]\n[FEN "${head.fen}"]\n\n${head.rest}`, color);
+    if (!r.ok) return { kind: 'error', error: r.error.startsWith('Ce PGN') ? "La FEN est bonne, mais les coups qui la suivent sont illisibles ou illégaux dans cette position." : r.error };
+    return { kind: 'games', games: [r.game], skipped: 0 };
+  }
+  const parts = splitPgn(t);
+  const read = parts.slice(0, IMPORT_TEXT_MAX).map((p) => readPgn(p, color));
+  const games = read.flatMap((r) => (r.ok ? [r.game] : []));
+  if (!games.length) {
+    const first = read[0];
+    return { kind: 'error', error: parts.length === 1 && !first.ok ? first.error : 'Aucune partie lisible dans ce texte.' };
+  }
+  if (games.some((g) => g.moves.length > 600)) return { kind: 'error', error: 'Une partie dépasse 300 coups : elle est trop longue pour la revue.' };
+  // Plusieurs parties : une couleur unique n'a pas de sens, on reconnaît le joueur commun.
+  const me = commonPlayer(games);
+  const out = games.length > 1 ? games.map((g) => ({ ...g, player_color: me ? detectColor(me, g.white, g.black) : null })) : games;
+  return { kind: 'games', games: out, skipped: parts.length - games.length };
+}
+
+/** Le joueur présent dans toutes les parties d'un même fichier, s'il est seul dans ce cas. */
+export function commonPlayer(games: Pick<NewGame, 'white' | 'black'>[]): string | null {
+  if (games.length < 2) return null;
+  const generic = ['blancs', 'noirs', '?', ''];
+  const both = [games[0].white, games[0].black].filter((n) => !generic.includes(n.toLowerCase()) && games.every((g) => detectColor(n, g.white, g.black)));
+  return both.length === 1 ? both[0] : null;
 }
 
 /** Remplace le nom d'ouverture du site par le nom français du livre, retrouvé par position. */

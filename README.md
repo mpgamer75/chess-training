@@ -32,6 +32,7 @@ Pour utiliser ta vraie base : `vercel env pull .env.local`.
 - **Flèches :** clic droit + glisser (rouge ; Maj vert, Alt bleu, Ctrl jaune). Clic droit simple : case marquée. Clic gauche : tout s'efface.
 - **Bot sur mesure et nulle :** règle l'Elo exact du bot, ou prends « À ton niveau ». Le bouton « Nulle » propose le partage : le bot accepte s'il est moins bien ou si la partie est équilibrée et longue.
 - **Systèmes :** Ouvertures, puis un système (Londres, Colle, Torre, Caro-Kann…). Lis les chapitres, rejoue-les de mémoire, puis « S'entraîner contre un bot » : il répond avec les défenses du guide.
+- **Précision d'une partie importée :** Analyse, « Importer une partie », puis colle un PGN ou une FEN avec ses coups. La partie n'est enregistrée que si tu le demandes. Dans Mes parties, « Calculer la précision » traite toutes les parties importées d'un coup.
 - **Nom des ouvertures :** affiché pendant la partie, dans la revue et l'analyse. L'explorateur cherche dans 3 300 noms.
 - **Prémouvements :** joue pendant que le bot réfléchit, plusieurs à la suite ; clic droit ou Échap pour annuler.
 - **Mes parties :** importe un PGN de chess.com ou Lichess, indique ta couleur, l'analyse démarre.

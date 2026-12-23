@@ -145,6 +145,13 @@ export function bookPlies(sans: string[], startFen: string): number {
   return best;
 }
 
+/** Numéro affiché du i-ème demi-coup (à partir de 0), même si la partie part d'une position : « 12. » ou « 12… ». */
+export function moveNumber(startFen: string, i: number): string {
+  const [, turn, , , , n] = startFen.split(' ');
+  const k = i + (turn === 'b' ? 1 : 0);
+  return `${(+n || 1) + Math.floor(k / 2)}${k % 2 ? '…' : '.'}`;
+}
+
 /** Nettoie un PGN exporté de chess.com ou Lichess (horloges, variantes, NAG, « 1... »). */
 export function cleanPgn(t: string): string {
   t = t.replace(/\r\n?/g, '\n').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ').replace(/\$\d+/g, ' ');
