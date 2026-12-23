@@ -4,7 +4,7 @@ const PGN = `[White "Paul Morphy"]\n[Black "Duc de Brunswick"]\n[Result "1-0"]\n
 
 test('import PGN, analyse complète, précision et notes', async ({ page }) => {
   await page.goto('/revue');
-  await page.getByRole('button', { name: 'Importer un PGN' }).first().click();
+  await page.getByRole('button', { name: 'Importer un PGN ou une FEN' }).first().click();
   await page.locator('textarea').fill(PGN);
   await page.getByRole('button', { name: /Importer et analyser/ }).click();
   await page.waitForURL(/\/revue\/[0-9a-f-]{36}/);

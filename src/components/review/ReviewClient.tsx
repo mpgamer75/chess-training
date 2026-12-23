@@ -2,9 +2,9 @@
 // Revue de partie façon chess.com.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Chess } from 'chess.js';
-import { ArrowsClockwise, ChartLineUp, MagnifyingGlassPlus, Robot, Target, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, ChartLineUp, FloppyDisk, MagnifyingGlassPlus, Robot, Target, X } from '@phosphor-icons/react';
 import { Board, type BoardMove } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
 import { Scoresheet } from '@/components/game/Scoresheet';
@@ -15,11 +15,12 @@ import { Button, Panel, Segmented } from '@/components/ui/controls';
 import { EvalGraph } from './EvalGraph';
 import CountUp from '@/components/reactbits/CountUp';
 import { getStore, type GameRecord } from '@/lib/client/store';
-import { analyzeGame, BAD_GRADES, GRADES, GRADE_ORDER, keyMoments, performanceFromAccuracy, type Analysis, type AnalyzeProgress, type Grade } from '@/lib/review';
-import { getAnalysisEngine, ENGINE_NAME } from '@/lib/engine/browser';
+import { BAD_GRADES, GRADES, GRADE_ORDER, keyMoments, performanceFromAccuracy, type Analysis, type AnalyzeProgress, type Grade } from '@/lib/review';
+import { getAnalysisEngine } from '@/lib/engine/browser';
 import { explainPly, pvSans } from '@/lib/explain';
-import { fr, lineToWhite, moveToUci, tryMove, winp } from '@/lib/chess';
-import { loadBook } from '@/lib/openingBook';
+import { fr, lineToWhite, moveNumber, moveToUci, tryMove, winp } from '@/lib/chess';
+import { readDraft, saveDraftAnalysis, clearDraft } from '@/lib/client/draft';
+import { progressText, runReview } from '@/lib/client/runReview';
 import { useOpening } from '@/lib/client/useOpening';
 import { OpeningTag } from '@/components/game/OpeningTag';
 import { soundForMove, playSound } from '@/lib/sound';
@@ -31,7 +32,8 @@ const DEPTHS = [
   { value: 18, label: 'Très précise' },
 ];
 
-export function ReviewClient({ id }: { id: string }) {
+/** `id` null : partie du mode « Précision », gardée dans l'onglet et pas encore enregistrée. */
+export function ReviewClient({ id, onNew }: { id: string | null; onNew?: () => void }) {
   const params = useSearchParams();
   const [game, setGame] = useState<GameRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,8 +53,7 @@ export function ReviewClient({ id }: { id: string }) {
 
   useEffect(() => {
     let live = true;
-    getStore()
-      .then((s) => s.get(id))
+    (id === null ? Promise.resolve(readDraft()) : getStore().then((s) => s.get(id)))
       .then((g) => {
         if (!live) return;
         if (!g) return setError("Cette partie n'existe plus. Elle a peut-être été supprimée.");
@@ -83,14 +84,14 @@ export function ReviewClient({ id }: { id: string }) {
     if (!game || progress) return;
     abort.current = new AbortController();
     setProgress({ phase: 'scan', done: 0, total: fens.length });
-    const knownPlies = await loadBook().then((b) => b.plies(sans, game.start_fen)).catch(() => 0);
     try {
-      const a = await analyzeGame(getAnalysisEngine(), { startFen: game.start_fen, sans, knownPlies }, depth, ENGINE_NAME, setProgress, abort.current.signal);
+      const a = await runReview(game, depth, setProgress, abort.current.signal);
       setAnalysis(a);
       setPly(0);
       playSound('success');
       try {
-        await (await getStore()).saveAnalysis(game.id, a);
+        if (id === null) saveDraftAnalysis(a);
+        else await (await getStore()).saveAnalysis(game.id, a);
       } catch (e) {
         setError(`Analyse faite mais non enregistrée : ${(e as Error).message}`);
       }
@@ -99,14 +100,14 @@ export function ReviewClient({ id }: { id: string }) {
     } finally {
       setProgress(null);
     }
-  }, [game, progress, fens.length, sans, depth]);
+  }, [game, progress, fens.length, depth, id]);
 
   useEffect(() => {
-    if (game && !analysis && params.get('analyse') === '1' && !started.current) {
+    if (game && !analysis && (id === null || params.get('analyse') === '1') && !started.current) {
       started.current = true;
       void run();
     }
-  }, [game, analysis, params, run]);
+  }, [game, analysis, params, run, id]);
 
   const nav = useCallback((p: number) => {
     setLine(null);
@@ -177,13 +178,14 @@ export function ReviewClient({ id }: { id: string }) {
       }
       panel={
         <>
+          {id === null && !analysis && <DraftPanel game={game} analysis={analysis} onNew={onNew} />}
           {!analysis ? (
             <Panel className="p-4">
               <h1 className="text-lg font-bold">{game.white} contre {game.black}</h1>
               <p className="text-sm text-muted">{openingName ?? 'Ouverture non reconnue'} · {Math.ceil(sans.length / 2)} coups · {game.result}</p>
               {progress ? (
                 <div className="mt-4" aria-live="polite">
-                  <p className="text-[15px] font-medium">{progress.phase === 'scan' ? `Analyse des positions : ${progress.done} sur ${progress.total}` : `Vérification des moments critiques : ${progress.done} sur ${progress.total}`}</p>
+                  <p className="text-[15px] font-medium">{progressText(progress)}</p>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-sheet-2">
                     <div className="h-full rounded-full bg-ink-fill transition-[width] duration-200" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
                   </div>
@@ -199,13 +201,13 @@ export function ReviewClient({ id }: { id: string }) {
               {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
             </Panel>
           ) : null}
-          {!analysis && <Scoresheet className="min-h-[220px] lg:min-h-[340px] lg:flex-1" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />}
+          {!analysis && <Scoresheet className="min-h-[220px] lg:min-h-[340px] lg:flex-1" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} firstMoveNumber={+game.start_fen.split(' ')[5] || 1} />}
           {!analysis ? null : (
             <>
               <Panel className="p-4">
                 <div className="grid grid-cols-2 gap-3">
                   {(['w', 'b'] as const).map((c) => (
-                    <div key={c} className={`rounded-md border p-3 ${c === me ? 'border-ink bg-ink-tint' : 'border-rule'}`}>
+                    <div key={c} className={`rounded-md border p-3 ${c === game.player_color ? 'border-ink bg-ink-tint' : 'border-rule'}`}>
                       <p className="truncate text-sm text-muted">{c === 'w' ? game.white : game.black}</p>
                       <p className="text-[28px] leading-tight font-bold tabular">{analysis.acc[c] != null ? <CountUp to={analysis.acc[c]!} decimals={1} duration={1.2} /> : '-'}<span className="text-base font-semibold text-muted"> %</span></p>
                       <p className="text-sm text-muted">Précision</p>
@@ -213,8 +215,10 @@ export function ReviewClient({ id }: { id: string }) {
                     </div>
                   ))}
                 </div>
-                <div className="mt-3"><EvalGraph analysis={analysis} sans={sans} current={ply} onSelect={nav} /></div>
+                <div className="mt-3"><EvalGraph startFen={game.start_fen} analysis={analysis} sans={sans} current={ply} onSelect={nav} /></div>
               </Panel>
+
+              {id === null && <DraftPanel game={game} analysis={analysis} onNew={onNew} />}
 
               {i >= 0 && pr && (
                 <Panel className="p-4" aria-live="polite">
@@ -261,7 +265,7 @@ export function ReviewClient({ id }: { id: string }) {
                 </Panel>
               )}
 
-          <Scoresheet className="min-h-[220px] lg:min-h-[300px]" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} />
+          <Scoresheet className="min-h-[220px] lg:min-h-[300px]" players={{ white: game.white, black: game.black, meta: [openingName, new Date(game.created_at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ') }} sans={sans} current={ply} onSelect={nav} grades={analysis?.plies.map((p) => p.k)} result={game.result} blackStarts={game.start_fen.split(' ')[1] === 'b'} firstMoveNumber={+game.start_fen.split(' ')[5] || 1} />
               <OpeningTag opening={opening} />
               <GradeTable analysis={analysis} white={game.white} black={game.black} />
 
@@ -273,7 +277,7 @@ export function ReviewClient({ id }: { id: string }) {
                       <li key={k}>
                         <button type="button" onClick={() => nav(k + 1)} className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-sheet-2">
                           <span className="grid h-6 min-w-6 place-items-center rounded-full px-1 text-[11px] font-extrabold text-white" style={{ background: GRADES[analysis.plies[k].k].color }}>{GRADES[analysis.plies[k].k].symbol}</span>
-                          <span className="font-semibold tabular">{Math.floor(k / 2) + 1}{k % 2 ? '…' : '.'} {fr(sans[k])}</span>
+                          <span className="font-semibold tabular">{moveNumber(game.start_fen, k)} {fr(sans[k])}</span>
                           <span className="text-sm text-muted">{GRADES[analysis.plies[k].k].name}</span>
                         </button>
                       </li>
@@ -291,6 +295,44 @@ export function ReviewClient({ id }: { id: string }) {
         </>
       }
     />
+  );
+}
+
+/** Partie non enregistrée : la garder dans Mes parties, ou passer à une autre. */
+function DraftPanel({ game, analysis, onNew }: { game: GameRecord; analysis: Analysis | null; onNew?: () => void }) {
+  const router = useRouter();
+  const [color, setColor] = useState<'w' | 'b' | 'none'>(game.player_color ?? 'none');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { source, white, black, level, result, termination, opening, start_fen, pgn, moves } = game;
+      const id = await (await getStore()).create({ source, white, black, level, result, termination, opening, start_fen, pgn, moves, player_color: color === 'none' ? null : color, analysis });
+      clearDraft();
+      router.push(`/revue/${id}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel className="p-4">
+      <h2 className="font-semibold">Partie non enregistrée</h2>
+      <p className="text-sm text-muted">Elle reste dans cet onglet. Enregistre-la pour la retrouver dans Mes parties et dans Progrès.</p>
+      {analysis && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-muted">Je jouais</span>
+          <Segmented label="Je jouais" value={color} onChange={setColor} options={[{ value: 'w', label: 'Blancs' }, { value: 'b', label: 'Noirs' }, { value: 'none', label: 'Aucun' }]} />
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {analysis && <Button variant="primary" onClick={save} disabled={busy}><FloppyDisk size={18} />{busy ? 'Enregistrement…' : 'Enregistrer'}</Button>}
+        <Button onClick={onNew}>Analyser une autre partie</Button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </Panel>
   );
 }
 

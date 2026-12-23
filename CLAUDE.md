@@ -32,9 +32,10 @@ Ce fichier est lu par Claude Code à chaque session. Il dit ce que fait l'app, p
 | `/ouvertures/explorer` (`?coups=d4_d5_Bf4`, `?q=`) | Joue des coups, l'app nomme l'ouverture et propose les suites ; recherche dans 3 300 noms. |
 | `/mats`, `/mats/[id]` | 16 mats construits depuis le premier coup (construction, à toi, reconnaître) et 15 motifs. |
 | `/parties`, `/parties/[id]` | 6 parties célèbres commentées, mode « Devine le coup ». |
-| `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN ou depuis chess.com / Lichess par pseudo, revue complète façon chess.com. |
+| `/revue`, `/revue/[id]` (`?analyse=1`) | Mes parties, import PGN ou FEN (texte ou fichier, jusqu'à 50 parties) ou depuis chess.com / Lichess par pseudo, calcul groupé de la précision, revue complète façon chess.com. |
 | `/stats` | Progrès : précision dans le temps, grille contre les bots, notes, ouvertures, tes erreurs en exercices. |
-| `/analyse` (`?fen=`) | Analyse libre, 3 lignes, chemin vers le mat expliqué. |
+| `/analyse` (`?fen=`) | Analyse libre, 3 lignes, chemin vers le mat expliqué, bouton « Calculer la précision » sur la ligne affichée. |
+| `/analyse/precision` (`?nouvelle=1`) | Mode Précision : une partie collée ou un fichier (PGN ou FEN) reçoit la revue complète sans être enregistrée ; bouton pour la garder dans Mes parties. |
 | `/api/health`, `/api/games`, `/api/games/[id]` | API Neon. |
 | `/api/import` (`?site=chesscom\|lichess&user=&max=`) | Dernières parties publiques d'un joueur, lues par le serveur (la CSP interdit l'appel depuis le navigateur). Code d'accès, pas de base. |
 
@@ -129,6 +130,14 @@ Après chaque modification : `npm run typecheck && npm run lint && npm test`, pu
 - Couleurs (ne pas changer) : Brillant `#1baca6`, Très bon `#5c8bb0`, Meilleur `#81b64c`, Excellent `#96bc4b`, Bon `#97af8b`, Théorie `#a88865`, Imprécision `#f0c15c`, Erreur `#ffa459`, Occasion manquée `#ff7769`, Gaffe `#fa412d`. Toujours avec leur symbole, jamais la couleur seule.
 - Coach en direct : profondeur 12, MultiPV 1, seuils plus tolérants avec garde-fou en centipions.
 - **Référence (Stockfish 19, profondeur 12) :** partie de l'Opéra ≈ 98 % pour les Blancs ; Cxb5, Txd7 et Db8+ « Brillant » ; O-O-O et Td1 « Très bon » ; 9…b5 « Erreur ». (Stockfish 10 notait 10…cxb5 gaffe ; Stockfish 19 voit que la faute est 9…b5.)
+
+### Import et mode Précision
+
+- `parseGames` (`src/lib/importGames.ts`, pur, testé) lit tout : un ou plusieurs PGN, notation française, FEN suivie de coups, une FEN par ligne. Une FEN seule est une `position` : pas de coup, donc pas de précision, l'app propose de l'ouvrir dans l'analyse.
+- Fichier de plusieurs parties : la couleur du joueur est déduite du nom présent dans toutes les parties.
+- `runReview` (`src/lib/client/runReview.ts`) est le seul point d'entrée de la revue : `ReviewClient`, mode Précision et calcul groupé donnent donc les mêmes chiffres.
+- `ReviewClient id={null}` affiche le brouillon de l'onglet (`ee.draft.v1`, sessionStorage, analyse comprise).
+- Une partie peut partir d'une position avec les Noirs au trait : numéroter avec `moveNumber(startFen, i)`, jamais avec `i / 2`.
 
 ## Bots
 

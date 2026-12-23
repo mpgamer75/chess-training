@@ -1,9 +1,9 @@
 'use client';
 // Analyse libre : on joue les deux camps, Stockfish 19 analyse en continu (3 lignes).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Chess } from 'chess.js';
-import { ArrowsClockwise, ArrowCounterClockwise, Copy, FolderOpen, Pause, Play, Check, Robot } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowCounterClockwise, Copy, FolderOpen, Pause, Play, Check, Robot, Target } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { Board, type BoardMove } from '@/components/board/Board';
 import { Stage } from '@/components/game/Stage';
@@ -14,11 +14,14 @@ import { useKeyNav } from '@/components/game/useKeyNav';
 import { Button, Panel } from '@/components/ui/controls';
 import { getAnalysisEngine } from '@/lib/engine/browser';
 import type { EngineLine } from '@/lib/engine/uci';
-import { cleanPgn, formatEval, fr, lineToWhite, START_FEN, terminalEval, tryMove } from '@/lib/chess';
+import { formatEval, fr, lineToWhite, START_FEN, terminalEval, tryMove } from '@/lib/chess';
 import { pvSans } from '@/lib/explain';
 import { soundForMove } from '@/lib/sound';
 import { useOpening } from '@/lib/client/useOpening';
 import { OpeningTag } from '@/components/game/OpeningTag';
+import { gameFromMoves, parseGames, withOpening } from '@/lib/importGames';
+import { writeDraft } from '@/lib/client/draft';
+import type { NewGame } from '@/lib/client/store';
 import { describeMove } from '@/lib/describe';
 
 export function AnalysisClient() {
@@ -35,6 +38,10 @@ export function AnalysisClient() {
   const [input, setInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [source, setSource] = useState<NewGame | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const router = useRouter();
   const loaded = useRef(false);
 
   // Position passée dans l'adresse (/analyse?fen=…), par exemple depuis la revue.
@@ -116,28 +123,38 @@ export function AnalysisClient() {
 
   const load = () => {
     setInputError(null);
-    const t = input.trim();
-    if (!t) return;
-    try {
-      const c = new Chess(t);
-      setStartFen(c.fen());
+    setNote(null);
+    if (!input.trim()) return;
+    const r = parseGames(input, null);
+    if (r.kind === 'error') return setInputError(r.error);
+    setPreview(null);
+    setInput('');
+    if (r.kind === 'position') {
+      setSource(null);
+      setStartFen(r.fen);
       setMoves([]);
       setPly(0);
-      setInput('');
       return;
-    } catch {
-      /* pas une FEN : on essaie le PGN */
     }
+    const g = r.games[0];
+    setSource(g);
+    setStartFen(g.start_fen);
+    setMoves(g.moves.map((m) => m.san));
+    setPly(g.moves.length);
+    if (r.games.length > 1) setNote(`Première partie sur ${r.games.length} chargée. Le mode Précision permet de choisir.`);
+  };
+
+  // Même revue que « Mes parties », sur la ligne affichée : précision, notes, graphique.
+  const review = async () => {
+    setInputError(null);
+    setLeaving(true);
     try {
-      const c = new Chess();
-      c.loadPgn(cleanPgn(t));
-      const h = c.history({ verbose: true });
-      setStartFen(h.length ? h[0].before : c.fen());
-      setMoves(h.map((m) => m.san));
-      setPly(h.length);
-      setInput('');
-    } catch {
-      setInputError("Ni une FEN ni un PGN lisible. Colle une position FEN (« rnbqkbnr/… w KQkq - 0 1 ») ou une partie PGN.");
+      const same = source && source.start_fen === startFen && source.moves.length === moves.length && source.moves.every((m, i) => m.san === moves[i]);
+      writeDraft(await withOpening(same ? source : gameFromMoves(startFen, moves, { white: source?.white, black: source?.black })));
+      router.push('/analyse/precision');
+    } catch (e) {
+      setInputError((e as Error).message);
+      setLeaving(false);
     }
   };
 
@@ -232,14 +249,24 @@ export function AnalysisClient() {
           <div className="hidden lg:flex"><NavButtons ply={ply} total={moves.length} onNav={nav} /></div>
 
           <Panel className="p-4">
+            <h2 className="font-semibold">Précision de la partie</h2>
+            <p className="text-sm text-muted">{moves.length ? 'Précision des deux joueurs, note de chaque coup, graphique et moments clés.' : 'Charge une partie ou joue des coups : tu auras la même revue que dans Mes parties.'}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {moves.length > 0 && <Button variant="primary" onClick={review} disabled={leaving}><Target size={18} />{leaving ? 'Ouverture…' : 'Calculer la précision'}</Button>}
+              <Link href="/analyse/precision?nouvelle=1" className="inline-flex h-11 items-center rounded-md border border-rule-strong bg-sheet px-4 text-[15px] font-semibold hover:border-ink hover:text-ink">Importer une partie</Link>
+            </div>
+          </Panel>
+
+          <Panel className="p-4">
             <label className="grid gap-1.5 text-sm font-semibold">
               Charger une position (FEN) ou une partie (PGN)
               <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} className="rounded-md border border-rule-strong bg-paper p-2.5 font-mono text-[13px] font-normal outline-none focus:border-ink" />
             </label>
+            {note && <p role="status" className="mt-1.5 text-sm text-muted">{note}</p>}
             {inputError && <p role="alert" className="mt-1.5 text-sm text-danger">{inputError}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={load}><FolderOpen size={16} />Charger</Button>
-              <Button size="sm" onClick={() => { setStartFen(START_FEN); setMoves([]); setPly(0); setPreview(null); }}><ArrowCounterClockwise size={16} />Position de départ</Button>
+              <Button size="sm" onClick={() => { setSource(null); setNote(null); setStartFen(START_FEN); setMoves([]); setPly(0); setPreview(null); }}><ArrowCounterClockwise size={16} />Position de départ</Button>
               <Button size="sm" onClick={() => setFlipped((f) => !f)}><ArrowsClockwise size={16} />Retourner</Button>
               {terminalEval(new Chess(liveFen)) === null && (
                 <Link href={`/jouer?fen=${encodeURIComponent(liveFen)}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule-strong bg-sheet px-3 text-sm font-semibold hover:border-ink"><Robot size={16} />Jouer d&apos;ici contre un bot</Link>

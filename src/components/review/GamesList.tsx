@@ -1,12 +1,16 @@
 'use client';
-// Mes parties : liste, filtres, import PGN, suppression avec annulation.
+// Mes parties : liste, filtres, import PGN ou FEN, calcul groupé de la précision, suppression avec annulation.
 import { SectionBand } from '@/components/ui/SectionBand';
 import { ClipboardText as ClipboardTextIcon } from '@phosphor-icons/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChartLineUp, DownloadSimple, Trash, UploadSimple, Database, Desktop, MagnifyingGlass } from '@phosphor-icons/react';
-import { getStore, type GameStore, type GameSummary } from '@/lib/client/store';
+import { ChartLineUp, DownloadSimple, Target, Trash, UploadSimple, Database, Desktop, MagnifyingGlass } from '@phosphor-icons/react';
+import { ImportForm } from './ImportForm';
+import { saveGames } from './saveGames';
+import { progressText, runReview } from '@/lib/client/runReview';
+import type { Analysis } from '@/lib/review';
+import { getStore, type GameStore, type GameSummary, type NewGame } from '@/lib/client/store';
 import { dedupKey, pgnToGame, withOpening, SITE_LABEL, timeClassLabel, type FoundGame, type ImportSite } from '@/lib/importGames';
 import { Button, Panel, Segmented } from '@/components/ui/controls';
 import { botElo, formatDate, myAccuracy, opponent, outcome, OUTCOME_SCORE } from '@/lib/gameFacts';
@@ -39,6 +43,8 @@ export function GamesList() {
 
   const shown = useMemo(() => (games ?? []).filter((g) => filter === 'all' || g.source === filter), [games, filter]);
 
+  const todo = useMemo(() => shown.filter((g) => !g.analyzed), [shown]);
+
   const remove = async (g: GameSummary) => {
     // Suppression différée de 5 s : le temps d'annuler.
     setGames((l) => l?.filter((x) => x.id !== g.id) ?? null);
@@ -58,20 +64,29 @@ export function GamesList() {
       <SectionBand section="revue" icon={ClipboardTextIcon} title="Mes parties" lead={store ? (store.kind === 'neon' ? 'Enregistrées dans ta base Neon, avec leur analyse.' : "Enregistrées dans ce navigateur (aucune base configurée). Elles ne suivent pas sur un autre appareil.") : 'Chargement…'}>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setFetching((v) => !v)} aria-expanded={fetching}><MagnifyingGlass size={18} />Importer depuis chess.com ou Lichess</Button>
-          <Button onClick={() => setImporting((v) => !v)} aria-expanded={importing}><UploadSimple size={18} />Importer un PGN</Button>
+          <Button onClick={() => setImporting((v) => !v)} aria-expanded={importing}><UploadSimple size={18} />Importer un PGN ou une FEN</Button>
+          <Link href="/analyse/precision?nouvelle=1" className="inline-flex h-11 items-center gap-2 rounded-md border border-rule-strong bg-sheet px-4 text-[15px] font-semibold hover:border-ink hover:text-ink"><Target size={18} />Précision sans enregistrer</Link>
         </div>
       </SectionBand>
 
       {fetching && (
         <SiteImportPanel
           known={games}
-          onImported={(n) => { setNotice(n > 1 ? `${n} parties importées. Ouvre-en une pour lancer l'analyse.` : "1 partie importée. Ouvre-la pour lancer l'analyse."); void load(); }}
+          onImported={(n) => { setNotice(n > 1 ? `${n} parties importées. Lance le calcul de leur précision ci-dessous.` : '1 partie importée. Lance le calcul de sa précision ci-dessous.'); void load(); }}
           onCancel={() => setFetching(false)}
         />
       )}
       {notice && <p role="status" className="mb-3 rounded-md bg-ok-tint px-3 py-2 text-ok">{notice}</p>}
 
-      {importing && <ImportPanel onDone={(id) => router.push(`/revue/${id}?analyse=1`)} onCancel={() => setImporting(false)} />}
+      {importing && <ImportPanel onDone={(id) => router.push(`/revue/${id}?analyse=1`)} onCancel={() => setImporting(false)}
+        onMany={(n, total, skipped) => {
+          setImporting(false);
+          const rest = [total - n ? `${total - n} déjà présente${total - n > 1 ? 's' : ''}` : '', skipped ? `${skipped} ignorée${skipped > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+          setNotice(`${n} partie${n > 1 ? 's' : ''} importée${n > 1 ? 's' : ''}${rest ? ` (${rest})` : ''}.`);
+          void load();
+        }} />}
+
+      {store && <BatchPanel store={store} todo={todo} onAnalyzed={(id, a) => setGames((l) => l?.map((g) => (g.id === id ? { ...g, analyzed: true, acc_w: a.acc.w, acc_b: a.acc.b, depth: a.depth, counts: a.counts } : g)) ?? null)} />}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Segmented label="Filtrer" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Toutes' }, { value: 'jouer', label: 'Contre un bot' }, { value: 'import', label: 'Importées' }]} className="w-full sm:w-auto" />
@@ -90,10 +105,10 @@ export function GamesList() {
       ) : shown.length === 0 ? (
         <Panel className="grid place-items-center gap-3 px-6 py-12 text-center">
           <p className="text-lg font-semibold">Aucune partie pour l&apos;instant</p>
-          <p className="max-w-[48ch] text-muted">Joue contre un bot : la partie est enregistrée à la fin, prête pour la revue. Tu peux aussi coller un PGN exporté de chess.com ou de Lichess.</p>
+          <p className="max-w-[48ch] text-muted">Joue contre un bot : la partie est enregistrée à la fin, prête pour la revue. Tu peux aussi coller un PGN ou une FEN, par exemple une partie exportée de chess.com ou de Lichess.</p>
           <div className="flex gap-2">
             <Link href="/jouer" className="inline-flex h-11 items-center rounded-md bg-ink-fill px-5 font-semibold text-on-ink hover:bg-ink-hover">Jouer une partie</Link>
-            <Button onClick={() => setImporting(true)}>Importer un PGN</Button>
+            <Button onClick={() => setImporting(true)}>Importer une partie</Button>
           </div>
         </Panel>
       ) : (
@@ -102,6 +117,9 @@ export function GamesList() {
             {shown.map((g) => {
               const o = outcome(g);
               const acc = myAccuracy(g);
+              // Sans couleur choisie, on montre la précision des deux joueurs.
+              const both = !g.player_color && g.acc_w != null && g.acc_b != null ? `Blancs ${pct(g.acc_w)}, Noirs ${pct(g.acc_b)}` : null;
+              const line = both ?? (acc != null ? `${pct(acc)} de précision` : null);
               const elo = botElo(g);
               return (
                 <li key={g.id} className="flex items-center gap-3 border-b border-rule px-3 py-2.5 last:border-0 sm:px-4">
@@ -113,10 +131,11 @@ export function GamesList() {
                       {g.player_color ? `contre ${opponent(g)}` : `${g.white} contre ${g.black}`}
                       {elo == null && g.source === 'import' && <span className="ml-2 rounded-[3px] bg-sheet-2 px-1.5 py-0.5 text-[12px] font-semibold text-muted">importée</span>}
                     </span>
+                    {line && <span className="block text-sm font-semibold tabular sm:hidden">{line}</span>}
                     <span className="block truncate text-sm text-muted">{g.opening ?? 'Ouverture non reconnue'} · {Math.ceil(g.ply_count / 2)} coups · {formatDate(g.created_at)}</span>
                   </Link>
-                  <span className="hidden w-24 text-right sm:block">
-                    {acc != null ? <><span className="block font-bold tabular">{acc.toFixed(1).replace('.', ',')} %</span><span className="block text-[12px] text-muted">précision</span></> : <span className="text-sm text-faint">non analysée</span>}
+                  <span className="hidden w-32 text-right sm:block">
+                    {both ? <><span className="block text-sm font-bold tabular">Blancs {pct(g.acc_w!)}</span><span className="block text-sm font-bold tabular">Noirs {pct(g.acc_b!)}</span></> : acc != null ? <><span className="block font-bold tabular">{pct(acc)}</span><span className="block text-[12px] text-muted">précision</span></> : <span className="text-sm text-faint">non analysée</span>}
                   </span>
                   <Link href={`/revue/${g.id}${g.analyzed ? '' : '?analyse=1'}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-ink hover:bg-ink-tint" aria-label={g.analyzed ? 'Voir la revue' : "Lancer l'analyse"}>
                     <ChartLineUp size={20} />
@@ -141,49 +160,93 @@ export function GamesList() {
   );
 }
 
-function ImportPanel({ onDone, onCancel }: { onDone: (id: string) => void; onCancel: () => void }) {
-  const [pgn, setPgn] = useState('');
-  const [color, setColor] = useState<'w' | 'b' | 'none'>('w');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    const parsed = pgnToGame(pgn, color === 'none' ? null : color);
-    if (!parsed.ok) return setError(parsed.error);
-    setBusy(true);
-    try {
-      const store = await getStore();
-      onDone(await store.create(await withOpening(parsed.game)));
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
+function ImportPanel({ onDone, onMany, onCancel }: { onDone: (id: string) => void; onMany: (added: number, total: number, skipped: number) => void; onCancel: () => void }) {
+  const onGames = async (games: NewGame[], skipped: number) => {
+    const store = await getStore();
+    if (games.length === 1) return onDone(await store.create(await withOpening(games[0])));
+    onMany(await saveGames(store, games), games.length, skipped);
   };
   return (
     <Panel className="mb-5 p-4">
-      <form onSubmit={submit} className="grid gap-3">
-        <label className="grid gap-1.5 font-medium">
-          PGN de la partie
-          <textarea value={pgn} onChange={(e) => setPgn(e.target.value)} rows={7} required placeholder={'[Event "Live Chess"]\n[White "…"]\n\n1. e4 e5 2. Nf3 …'}
-            className="rounded-md border border-rule-strong bg-paper p-3 font-mono text-sm leading-relaxed outline-none focus:border-ink" />
-          <span className="text-sm font-normal text-muted">Sur chess.com : partie terminée, bouton Partager, onglet PGN, copier. Les horloges et variantes sont ignorées.</span>
-        </label>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid gap-1.5">
-            <span className="text-sm font-semibold text-muted">Je jouais</span>
-            <Segmented label="Je jouais" value={color} onChange={setColor} options={[{ value: 'w', label: 'Blancs' }, { value: 'b', label: 'Noirs' }, { value: 'none', label: 'Aucun' }]} />
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onCancel}>Annuler</Button>
-            <Button variant="primary" type="submit" disabled={busy}><DownloadSimple size={18} />{busy ? 'Import…' : 'Importer et analyser'}</Button>
-          </div>
-        </div>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      </form>
+      <ImportForm submitLabel="Importer et analyser" icon={<DownloadSimple size={18} />} defaultColor="w" onGames={onGames} onCancel={onCancel} />
+      <p className="mt-3 text-sm text-muted">Un fichier de plusieurs parties est accepté, jusqu&apos;à 50 à la fois. Pour voir la précision sans enregistrer : <Link href="/analyse/precision?nouvelle=1" className="font-semibold text-ink underline underline-offset-2">mode Précision</Link>.</p>
     </Panel>
   );
 }
+
+/* ---------- Calcul groupé de la précision ---------- */
+type BatchState = { n: number; total: number; label: string; text: string };
+
+function BatchPanel({ todo, store, onAnalyzed }: { todo: GameSummary[]; store: GameStore; onAnalyzed: (id: string, a: Analysis) => void }) {
+  const [state, setState] = useState<BatchState | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const start = async () => {
+    const ctl = new AbortController();
+    abort.current = ctl;
+    setMessage(null);
+    const list = [...todo];
+    let done = 0;
+    let failed = 0;
+    for (const [i, s] of list.entries()) {
+      const label = `${s.white} contre ${s.black}`;
+      setState({ n: i + 1, total: list.length, label, text: 'Chargement de la partie…' });
+      try {
+        const g = await store.get(s.id);
+        if (ctl.signal.aborted) break;
+        if (!g || !g.moves.length) {
+          failed++;
+          continue;
+        }
+        const a = await runReview(g, 14, (p) => { if (!ctl.signal.aborted) setState({ n: i + 1, total: list.length, label, text: progressText(p) }); }, ctl.signal);
+        await store.saveAnalysis(s.id, a);
+        done++;
+        onAnalyzed(s.id, a);
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') break;
+        failed++;
+        // Deux échecs sans aucune réussite : le moteur ou la base ne répond pas, inutile d'insister.
+        if (failed >= 2 && done === 0) {
+          setMessage(`Calcul arrêté : ${(e as Error).message}`);
+          setState(null);
+          return;
+        }
+      }
+    }
+    setState(null);
+    setMessage(`${done} partie${done > 1 ? 's' : ''} analysée${done > 1 ? 's' : ''}.${failed ? ` ${failed} en échec : ouvre-la pour réessayer.` : ''}`);
+  };
+
+  if (!todo.length && !state && !message) return null;
+  return (
+    <Panel className="mb-4 p-4" aria-label="Précision des parties">
+      {state ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="truncate font-semibold">Partie {state.n} sur {state.total} : {state.label}</p>
+            <p className="text-sm text-muted tabular">{state.text}</p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-sheet-2" role="progressbar" aria-label="Parties analysées" aria-valuemin={0} aria-valuemax={state.total} aria-valuenow={state.n - 1}>
+              <div className="h-full rounded-full bg-ink-fill transition-[width] duration-200" style={{ width: `${((state.n - 1) / state.total) * 100}%` }} />
+            </div>
+          </div>
+          <Button onClick={() => abort.current?.abort()}>Arrêter</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-60">
+            {message && <p role="status" className="font-semibold">{message}</p>}
+            {todo.length > 0 && <p className="text-[15px]"><span className="font-semibold">{todo.length} partie{todo.length > 1 ? 's' : ''} sans précision.</span> <span className="text-muted">Garde cette page ouverte pendant le calcul.</span></p>}
+          </div>
+          {todo.length > 0 && <Button variant="primary" onClick={start}><ChartLineUp size={18} />Calculer la précision</Button>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const pct = (v: number) => `${v.toFixed(1).replace('.', ',')}\u00a0%`;
 
 /* ---------- Import direct depuis chess.com ou Lichess ---------- */
 const LAST_KEY = 'ee.import.last';

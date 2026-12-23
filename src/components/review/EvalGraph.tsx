@@ -2,13 +2,13 @@
 // Graphique d'évaluation d'une partie : aire des Blancs (chances de gain), clic = aller au coup,
 // réticule et bulle au survol, pastilles sur les coups marquants (avec leur symbole).
 import { useMemo, useRef, useState } from 'react';
-import { formatEval, fr, winp } from '@/lib/chess';
+import { formatEval, fr, moveNumber, START_FEN, winp } from '@/lib/chess';
 import { GRADES, type Analysis } from '@/lib/review';
 
 const W = 600;
 const H = 120;
 
-export function EvalGraph({ analysis, sans, current, onSelect }: { analysis: Analysis; sans: string[]; current: number; onSelect: (ply: number) => void }) {
+export function EvalGraph({ analysis, sans, current, onSelect, startFen = START_FEN }: { analysis: Analysis; startFen?: string; sans: string[]; current: number; onSelect: (ply: number) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const n = analysis.evals.length;
@@ -60,7 +60,7 @@ export function EvalGraph({ analysis, sans, current, onSelect }: { analysis: Ana
       {tip && (
         <div className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-sm whitespace-nowrap shadow-lift"
           style={{ left: `${Math.min(88, Math.max(12, (x(tip.ply) / W) * 100))}%` }}>
-          <span className="font-semibold tabular">{tip.ply === 0 ? 'Départ' : `${Math.ceil(tip.ply / 2)}${tip.ply % 2 ? '.' : '…'} ${fr(tip.san!)}`}</span>
+          <span className="font-semibold tabular">{tip.ply === 0 ? 'Départ' : `${moveNumber(startFen, tip.ply - 1)} ${fr(tip.san!)}`}</span>
           <span className="ml-2 text-muted tabular">{formatEval(tip.v)}</span>
           {tip.k && (
             <span className="ml-2 inline-flex items-center gap-1 font-semibold">
